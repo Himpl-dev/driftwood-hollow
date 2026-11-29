@@ -557,8 +557,11 @@ export class UI {
         </div>
         <div id="season-label"></div>
         <div class="credit">Made with love, code, and not a single image file.</div>`;
-      (t.querySelector('#newg') as HTMLElement).onclick = () => {
-        if (hasSave() && !confirm('Start a new game? Your existing save will be overwritten when you next sleep.')) return;
+      const ng = t.querySelector('#newg') as HTMLButtonElement;
+      let armed = false;
+      ng.onclick = () => {
+        // In-page confirmation (browser confirm() dialogs are blocked in some embeds)
+        if (hasSave() && !armed) { armed = true; ng.textContent = '⚠ Overwrite your save? Click again'; return; }
         create();
       };
       const c = t.querySelector('#cont') as HTMLElement | null;

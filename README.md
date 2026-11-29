@@ -4,6 +4,14 @@ A cosy farming and life sim that runs in the browser. You arrive by train in a s
 
 All art, music and sound effects are generated in code. There are no asset files.
 
+## Play it
+
+- **On this machine:** run `npm run dev` and open http://localhost:5173. Edits reload live.
+- **On your phone or another device on the same Wi-Fi:** run `npm run dev` and open the "Network" URL it prints, such as `http://192.168.x.x:5173`.
+- **As one file you can share:** run `npm run build:single`. It writes `dist/driftwood-hollow.html`, a single self-contained file (about 300 KB) that runs by double-clicking. No server or install is needed.
+
+Saves live in the browser's local storage, so each browser and device has its own save.
+
 ## Run it
 
 ```bash
