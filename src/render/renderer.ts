@@ -1,0 +1,238 @@
+import type { Game } from '../game/game';
+import { tileCanvas, drawObj, objSortY, drawChar, drawHeldTool, drawAnimal, drawCreature, drawEnemy, drawBoat, Env, R, oval, disc } from './art';
+import { hash2 } from '../core/rng';
+import { T } from '../world/tiles';
+import { ITEMS } from '../data/items';
+
+export const TS = 16;
+
+export class Renderer {
+  ctx: CanvasRenderingContext2D;
+  light: HTMLCanvasElement; lctx: CanvasRenderingContext2D;
+  scale = 3; vw = 0; vh = 0; camX = 0; camY = 0;
+  rain: { x: number; y: number; s: number }[] = [];
+
+  constructor(public cv: HTMLCanvasElement) {
+    this.ctx = cv.getContext('2d')!;
+    this.light = document.createElement('canvas');
+    this.lctx = this.light.getContext('2d')!;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    for (let i = 0; i < 160; i++) this.rain.push({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.6 });
+  }
+  resize() {
+    const dpr = 1;
+    this.cv.width = Math.floor(window.innerWidth * dpr); this.cv.height = Math.floor(window.innerHeight * dpr);
+    this.scale = Math.max(2, Math.round(window.innerWidth / (TS * 26)));
+    this.vw = Math.ceil(this.cv.width / this.scale); this.vh = Math.ceil(this.cv.height / this.scale);
+    this.light.width = this.vw; this.light.height = this.vh;
+  }
+
+  screenToTile(sx: number, sy: number) {
+    return { x: Math.floor((sx / this.scale + this.camX) / TS), y: Math.floor((sy / this.scale + this.camY) / TS) };
+  }
+
+  darkness(g: Game): { a: number; col: string } {
+    const m = g.map, s = g.s;
+    if (m.kind === 'mine' || m.id === 'grotto') return { a: Math.min(0.82, 0.55 + m.floor * 0.006), col: '#05030a' };
+    if (m.kind === 'dive') return { a: 0.32, col: '#022a5a' };
+    if (!m.outdoor) return { a: s.time >= 1200 ? 0.15 : 0, col: '#100a30' };
+    const t = s.time;
+    let a = 0;
+    if (t < 420) a = 0.35 * (1 - (t - 360) / 60);
+    else if (t >= 1080 && t < 1200) a = ((t - 1080) / 120) * 0.45;
+    else if (t >= 1200) a = 0.45 + Math.min(0.2, ((t - 1200) / 240) * 0.2);
+    if (s.weather === 'rain' || s.weather === 'storm') a = Math.min(0.75, a + 0.15);
+    return { a: Math.max(0, a), col: '#0b1440' };
+  }
+
+  draw(g: Game, dt: number) {
+    const c = this.ctx, m = g.map, s = g.s, p = g.player;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = m.kind === 'mine' ? '#120c0a' : m.kind === 'ocean' || m.kind === 'island' ? '#2459a8' : '#1a1420';
+    c.fillRect(0, 0, this.cv.width, this.cv.height);
+    c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+
+    // camera
+    const mw = m.w * TS, mh = m.h * TS;
+    let cx = p.x - this.vw / 2, cy = p.y - 8 - this.vh / 2;
+    cx = mw <= this.vw ? (mw - this.vw) / 2 : Math.max(0, Math.min(mw - this.vw, cx));
+    cy = mh <= this.vh ? (mh - this.vh) / 2 : Math.max(0, Math.min(mh - this.vh, cy));
+    if (g.shake > 0) { cx += (Math.random() - 0.5) * g.shake * 4; cy += (Math.random() - 0.5) * g.shake * 4; }
+    this.camX = Math.round(cx); this.camY = Math.round(cy);
+    const ox = -this.camX, oy = -this.camY;
+
+    const frame = Math.floor(g.time * 3) % 8;
+    const season = m.kind === 'island' || m.kind === 'dive' || m.kind === 'ocean' ? 1 : s.season;
+    const env: Env = { season, t: g.time, s, night: s.time >= 1140 || s.time < 390, frame };
+
+    const x0 = Math.max(0, Math.floor(this.camX / TS) - 1), y0 = Math.max(0, Math.floor(this.camY / TS) - 1);
+    const x1 = Math.min(m.w - 1, Math.ceil((this.camX + this.vw) / TS) + 1), y1 = Math.min(m.h - 1, Math.ceil((this.camY + this.vh) / TS) + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const t = m.tiles[y * m.w + x];
+      const v = Math.floor(hash2(x, y) * 4);
+      c.drawImage(tileCanvas(t, v, season, frame), x * TS + ox, y * TS + oy);
+      if (t === T.Tilled && m.watered.has(y * m.w + x)) { c.fillStyle = 'rgba(40,20,10,0.35)'; c.fillRect(x * TS + ox, y * TS + oy, TS, TS); }
+    }
+    // shoreline foam on water next to land
+    // drawables
+    type D = { y: number; f: () => void };
+    const list: D[] = [];
+    const pad = 4;
+    for (const o of m.objs) {
+      if (o.x + o.w < x0 - pad || o.x > x1 + pad || o.y + o.h < y0 - 1 || o.y > y1 + pad) continue;
+      list.push({ y: objSortY(o), f: () => drawObj(c, o, o.x * TS + ox, o.y * TS + oy, env) });
+    }
+    for (const n of g.npcs) if (n.map === m.id) list.push({ y: n.y, f: () => drawChar(c, n.def.look, n.x + ox, n.y + oy, n.dir, n.frame) });
+    for (const a of g.animals) list.push({ y: a.y, f: () => drawAnimal(c, a.a.type, a.x + ox, a.y + oy, a.dir, a.frame, a.a.type === 'sheep' && !!a.a.produce) });
+    if (g.pet && (m.id === 'farm' || m.id === 'house')) { const pt = g.pet; list.push({ y: pt.y, f: () => drawAnimal(c, s.pet!.type, pt.x + ox, pt.y + oy, pt.dir, pt.frame, false) }); }
+    for (const cr of g.creatures) list.push({ y: cr.y, f: () => drawCreature(c, cr.id, cr.x + ox, cr.y + oy, g.time + cr.tx) });
+    for (const e of g.enemies) list.push({ y: e.y, f: () => drawEnemy(c, e.type, e.x + ox, e.y + oy, g.time, e.hurt > 0) });
+    // player
+    const blink = p.invuln > 0 && Math.floor(g.time * 12) % 2 === 0;
+    if (!blink && !g.hidePlayer) {
+      list.push({
+        y: p.y, f: () => {
+          if (m.kind === 'ocean') { drawBoat(c, p.x + ox, p.y + oy, p.boatAng, s.look); return; }
+          if (m.kind === 'dive') {
+            const bob = Math.sin(g.time * 3) * 1.5;
+            drawChar(c, s.look, p.x + ox, p.y + oy + bob, p.dir, p.frame);
+            R(c, Math.round(p.x + ox) - 5, Math.round(p.y + oy + bob) - 22, 10, 7, 'rgba(180,230,255,0.55)');
+            R(c, Math.round(p.x + ox) - 6, Math.round(p.y + oy + bob) - 23, 12, 1, '#c0c8d0');
+            if (Math.floor(g.time * 2) % 3 === 0) disc(c, Math.round(p.x + ox) + 4, Math.round(p.y + oy + bob) - 28 - (g.time * 20) % 10, 1, 'rgba(220,245,255,0.8)');
+            return;
+          }
+          const sw = p.toolT > 0 ? 1 - p.toolT / p.toolDur : 0;
+          if (p.toolT > 0 && p.dir === 3) drawHeldTool(c, p.toolKind, p.x + ox, p.y + oy, p.dir, sw, s.tools[p.toolKind] || 0);
+          drawChar(c, s.look, p.x + ox, p.y + oy, p.dir, p.frame, sw);
+          if (p.toolT > 0 && p.dir !== 3) drawHeldTool(c, p.toolKind, p.x + ox, p.y + oy, p.dir, sw, s.tools[p.toolKind] || 0);
+          const held = s.inv[s.slot];
+          if (held && g.canHoldUp(held.id) && p.toolT <= 0) { const it = ITEMS[held.id]; if (it) { c.drawImage(g.iconCanvas(held.id), Math.round(p.x + ox) - 6, Math.round(p.y + oy) - 38, 12, 12); } }
+        },
+      });
+    }
+    // fishing line
+    if (g.fishing) {
+      const f = g.fishing;
+      list.push({ y: 99999, f: () => {
+        c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.5; c.beginPath();
+        c.moveTo(p.x + ox + (p.dir === 1 ? -10 : p.dir === 2 ? 10 : 0), p.y + oy - 20); c.lineTo(f.bx + ox, f.by + oy); c.stroke();
+        const bob = f.phase === 'bite' ? Math.sin(g.time * 30) * 2 : Math.sin(g.time * 3);
+        disc(c, Math.round(f.bx + ox), Math.round(f.by + oy + bob), 1, '#e04a4a'); R(c, Math.round(f.bx + ox), Math.round(f.by + oy + bob) - 2, 1, 1, '#ffffff');
+        if (f.phase === 'bite') { c.fillStyle = '#ffe040'; c.font = 'bold 12px sans-serif'; c.fillText('!', p.x + ox - 2, p.y + oy - 30); }
+      } });
+    }
+    list.sort((a, b) => a.y - b.y);
+    for (const d of list) d.f();
+
+    // target highlight
+    const tg = g.target;
+    if (tg && g.showTarget) {
+      c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1;
+      c.strokeRect(tg.x * TS + ox + 0.5, tg.y * TS + oy + 0.5, TS - 1, TS - 1);
+    }
+    // underwater fishies
+    if (m.kind === 'dive' && m.meta.fishies) {
+      for (const f of m.meta.fishies) {
+        f.x += f.vx * dt; if (f.x < 20 || f.x > m.w * TS - 20) f.vx *= -1;
+        const fx = Math.round(f.x + ox), fy = Math.round(f.y + oy + Math.sin(g.time * 2 + f.x * 0.05) * 3);
+        oval(c, fx, fy, 3, 2, f.c); R(c, f.vx > 0 ? fx - 5 : fx + 3, fy - 1, 2, 3, f.c);
+      }
+    }
+    // particles & floaters
+    for (const pt of g.particles) { c.globalAlpha = Math.min(1, pt.life / pt.max * 2); R(c, Math.round(pt.x + ox), Math.round(pt.y + oy), pt.size, pt.size, pt.col); }
+    c.globalAlpha = 1;
+    // shooting star streaks
+    for (const st of g.streaks) {
+      const k = Math.min(1, st.t / st.dur);
+      const hx = st.sx + (st.tx - st.sx) * k, hy = st.sy + (st.ty - st.sy) * k;
+      const grd = c.createLinearGradient(hx + ox, hy + oy, hx + ox - (st.tx - st.sx) * 0.25, hy + oy - (st.ty - st.sy) * 0.25);
+      grd.addColorStop(0, 'rgba(255,250,200,1)'); grd.addColorStop(1, 'rgba(255,250,200,0)');
+      c.strokeStyle = grd; c.lineWidth = 2; c.beginPath(); c.moveTo(hx + ox, hy + oy); c.lineTo(hx + ox - (st.tx - st.sx) * 0.25, hy + oy - (st.ty - st.sy) * 0.25); c.stroke();
+      disc(c, Math.round(hx + ox), Math.round(hy + oy), 2, '#ffffff');
+    }
+
+    // lighting
+    const dk = this.darkness(g);
+    if (dk.a > 0.01) {
+      const L = this.lctx;
+      L.globalCompositeOperation = 'source-over';
+      L.clearRect(0, 0, this.vw, this.vh);
+      L.fillStyle = dk.col; L.globalAlpha = dk.a; L.fillRect(0, 0, this.vw, this.vh); L.globalAlpha = 1;
+      L.globalCompositeOperation = 'destination-out';
+      const lightAt = (x: number, y: number, r: number, strength = 1) => {
+        const gr = L.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, `rgba(0,0,0,${strength})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        L.fillStyle = gr; L.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      };
+      const night = dk.a > 0.2;
+      for (const o of m.objs) {
+        if (o.x < x0 - 6 || o.x > x1 + 6 || o.y < y0 - 6 || o.y > y1 + 6) continue;
+        if (o.kind === 'lamp' && night) lightAt(o.x * TS + 8, o.y * TS - 8, 46, 0.95);
+        else if (o.kind === 'star') lightAt(o.x * TS + 8, o.y * TS + 8, 30, 1);
+        else if (o.kind === 'brazier' && o.data.lit) lightAt(o.x * TS + 8, o.y * TS + 4, 60, 1);
+        else if (o.kind === 'ladder_up' || o.kind === 'rope') lightAt(o.x * TS + 8, o.y * TS, 36, 0.8);
+        else if ((o.kind === 'decor' && o.data?.light) || (o.kind === 'furn' && ITEMS[o.data?.item]?.furn?.light)) lightAt(o.x * TS + o.w * 8, o.y * TS + 4, 40, 0.9);
+        else if (o.kind === 'building' && night && o.data?.style !== 'fishpond') { lightAt(o.x * TS + o.w * 4, o.y * TS + 6, 22, 0.7); lightAt(o.x * TS + o.w * 12, o.y * TS + 6, 22, 0.7); }
+        else if (o.kind === 'lightstone' && o.data.lit) lightAt(o.x * TS + 8, o.y * TS + 8, 20, 0.7);
+      }
+      for (const cr of g.creatures) lightAt(cr.x, cr.y - 6, 24, 0.6);
+      if (m.kind === 'mine' || m.id === 'grotto') lightAt(p.x, p.y - 8, 80, 1);
+      else if (!m.outdoor) lightAt(p.x, p.y - 8, 50, 0.4);
+      else if (night) lightAt(p.x, p.y - 8, 36, 0.35);
+      L.globalCompositeOperation = 'source-over';
+      c.drawImage(this.light, 0, 0);
+      // warm glow tint on interiors at night
+    }
+    // weather
+    if (m.outdoor && m.kind !== 'dive') {
+      if (s.weather === 'rain' || s.weather === 'storm') {
+        c.strokeStyle = 'rgba(180,200,255,0.55)'; c.lineWidth = 1; c.beginPath();
+        for (const d of this.rain) {
+          d.y += dt * 1.6 * d.s; d.x -= dt * 0.3 * d.s; if (d.y > 1) { d.y -= 1; d.x = Math.random(); } if (d.x < 0) d.x += 1;
+          const x = d.x * this.vw, y = d.y * this.vh; c.moveTo(x, y); c.lineTo(x - 2, y + 6);
+        }
+        c.stroke();
+        if (s.weather === 'storm' && g.flash > 0) { c.fillStyle = `rgba(255,255,255,${g.flash})`; c.fillRect(0, 0, this.vw, this.vh); }
+      } else if (s.weather === 'snow') {
+        c.fillStyle = 'rgba(255,255,255,0.9)';
+        for (const d of this.rain) {
+          d.y += dt * 0.15 * d.s; d.x += Math.sin(g.time + d.s * 10) * dt * 0.02; if (d.y > 1) { d.y -= 1; d.x = Math.random(); }
+          c.fillRect(((d.x % 1) + 1) % 1 * this.vw, d.y * this.vh, 1 + (d.s > 1 ? 1 : 0), 1 + (d.s > 1 ? 1 : 0));
+        }
+      } else if (s.time >= 1200 || s.time < 360) {
+        // twinkling sky stars overlay (subtle)
+        for (let i = 0; i < 30; i++) {
+          if (Math.sin(g.time * 2 + i * 7) > 0.7) { c.fillStyle = 'rgba(255,255,240,0.5)'; c.fillRect((hash2(i, 1) * this.vw) | 0, (hash2(i, 2) * this.vh * 0.4) | 0, 1, 1); }
+        }
+      }
+    }
+    if (m.kind === 'dive') {
+      c.fillStyle = 'rgba(160,220,255,0.06)';
+      for (let i = 0; i < 6; i++) { const x = ((i * 97 + g.time * 8) % (this.vw + 60)) - 30; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 20, 0); c.lineTo(x - 30, this.vh); c.lineTo(x - 50, this.vh); c.fill(); }
+    }
+    // floating texts (on top of lighting)
+    c.textAlign = 'center';
+    c.font = 'bold 8px "Trebuchet MS", sans-serif';
+    for (const f of g.floaters) {
+      c.globalAlpha = Math.min(1, f.life * 2);
+      c.fillStyle = '#000'; c.fillText(f.text, Math.round(f.x + ox) + 0.5, Math.round(f.y + oy) + 0.5);
+      c.fillStyle = f.col; c.fillText(f.text, Math.round(f.x + ox), Math.round(f.y + oy));
+    }
+    c.globalAlpha = 1; c.textAlign = 'left';
+    // train during intro
+    if (g.train) {
+      const tx = g.train.x + ox, ty = 2 * TS + oy;
+      for (let k = 0; k < 4; k++) {
+        const bx = tx + k * 72;
+        R(c, bx, ty - 14, 68, 30, k === 0 ? '#c04a3a' : '#3a6a5a'); R(c, bx, ty - 14, 68, 3, '#ffffff'); R(c, bx + 2, ty + 12, 64, 4, '#2a2a2a');
+        for (let w = 0; w < 4; w++) R(c, bx + 6 + w * 15, ty - 8, 10, 8, s.time > 1100 ? '#ffd870' : '#9ad0f0');
+        disc(c, bx + 12, ty + 16, 4, '#1a1a1a'); disc(c, bx + 56, ty + 16, 4, '#1a1a1a');
+      }
+      R(c, tx - 10, ty - 6, 12, 22, '#c04a3a'); R(c, tx - 4, ty - 26, 6, 12, '#2a2a2a');
+      for (let i = 0; i < 4; i++) { c.globalAlpha = 0.5 - i * 0.1; disc(c, tx + 2 + i * 10, ty - 32 - i * 6, 4 + i * 2, '#e8e8e8'); }
+      c.globalAlpha = 1;
+    }
+  }
+}

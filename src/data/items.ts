@@ -1,0 +1,232 @@
+export type Cat = 'tool' | 'seed' | 'crop' | 'resource' | 'fish' | 'forage' | 'animal' | 'food' | 'furniture' | 'special' | 'junk' | 'craft' | 'artifact';
+
+export interface ItemDef {
+  id: string; name: string; cat: Cat; buy: number; sell: number;
+  icon: string; c: string; c2?: string;
+  energy?: number; hp?: number; crop?: string; tool?: string; place?: string;
+  furn?: { w: number; h: number; solid: boolean; light?: boolean };
+  desc?: string;
+}
+
+export const ITEMS: Record<string, ItemDef> = {};
+function it(id: string, name: string, cat: Cat, buy: number, sell: number, icon: string, c: string, c2?: string, extra: Partial<ItemDef> = {}) {
+  ITEMS[id] = { id, name, cat, buy, sell, icon, c, c2, ...extra };
+}
+
+// ---------- Tools ----------
+it('hoe', 'Hoe', 'tool', 0, 0, 'hoe', '#8a8a8a', '#7a5230', { tool: 'hoe', desc: 'Tills soil for planting. Also digs up buried curiosities.' });
+it('can', 'Watering Can', 'tool', 0, 0, 'can', '#5a8ac0', '#3a5a8a', { tool: 'can', desc: 'Waters crops. Refill at any water.' });
+it('axe', 'Axe', 'tool', 0, 0, 'axe', '#8a8a8a', '#7a5230', { tool: 'axe', desc: 'Chops trees and stumps.' });
+it('pick', 'Pickaxe', 'tool', 0, 0, 'pick', '#8a8a8a', '#7a5230', { tool: 'pick', desc: 'Breaks rocks and ore. Can un-till soil.' });
+it('scythe', 'Scythe', 'tool', 0, 0, 'scythe', '#c0c0c8', '#7a5230', { tool: 'scythe', desc: 'Cuts weeds and harvests crops.' });
+it('rod', 'Fishing Rod', 'tool', 0, 0, 'rod', '#a07040', '#e0e0e0', { tool: 'rod', desc: 'Cast into water. Hold to reel when a fish bites.' });
+it('sword', 'Rusty Sword', 'tool', 0, 0, 'sword', '#b0b0b8', '#6a4a2a', { tool: 'sword', desc: "Old Hob's sword. Bonk things that bonk you." });
+it('pail', 'Milk Pail', 'tool', 500, 0, 'pail', '#c0c0c8', '#8a8a90', { tool: 'pail', desc: 'For milking cows and goats.' });
+it('shears', 'Shears', 'tool', 800, 0, 'shears', '#c0c0c8', '#c04040', { tool: 'shears', desc: 'For shearing sheep.' });
+
+// ---------- Seeds & crops ----------
+/**
+ * Each crop grows in one or more seasons and THRIVES in its `best` season:
+ * thriving crops grow faster and give bigger harvests. In its other seasons a crop
+ * still grows but sometimes struggles (occasionally skips a day). Outside its seasons it withers.
+ */
+export interface CropDef { id: string; seed: string; name: string; seasons: number[]; best: number; days: number; regrow?: number; color: string; color2?: string; tall?: boolean; }
+export const CROPS: Record<string, CropDef> = {};
+function crop(id: string, name: string, seasons: number[], best: number, days: number, seedPrice: number, sell: number, icon: string, c: string, c2: string, regrow?: number, tall?: boolean) {
+  CROPS[id] = { id, seed: id + '_seed', name, seasons, best, days, regrow, color: c, color2: c2, tall };
+  const others = seasons.filter((s) => s !== best);
+  it(id + '_seed', name + ' Seeds', 'seed', seedPrice, Math.floor(seedPrice / 2), 'seed', c, c2, {
+    crop: id,
+    desc: `Thrives in ${SEASONS[best]} ✨${others.length ? ` · also grows in ${others.map((s) => SEASONS[s]).join('/')}` : ''}. ${days} days.${regrow ? ` Regrows every ${regrow} days.` : ''}`,
+  });
+  it(id, name, 'crop', 0, sell, icon, c, c2, { energy: Math.round(sell / 4) });
+}
+export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+
+//    id            name          seasons     best days seed sell icon      colours                  regrow tall
+crop('turnip', 'Turnip', [0, 3], 0, 4, 20, 35, 'round', '#f0ecdc', '#b65bc2');
+crop('potato', 'Potato', [0, 2], 0, 6, 50, 80, 'round', '#c8a060', '#8a6a3a');
+crop('strawberry', 'Strawberry', [0], 0, 8, 100, 120, 'berry', '#e83a4a', '#3a9a3a', 4);
+crop('carrot', 'Carrot', [0, 2], 2, 5, 35, 60, 'long', '#f08a2a', '#4aa040');
+crop('sunbell', 'Sunbell', [0, 1], 1, 6, 30, 50, 'flower', '#ffd23a', '#e89a20');
+crop('tomato', 'Tomato', [1], 1, 9, 50, 60, 'round', '#e8402a', '#3a8a2a', 3, true);
+crop('corn', 'Corn', [1, 2], 1, 12, 150, 50, 'long', '#f2d04a', '#6aaa3a', 4, true);
+crop('wheat', 'Wheat', [1, 2], 2, 4, 10, 25, 'wheat', '#e8c860', '#c0a040');
+crop('pepper', 'Hot Pepper', [1], 1, 5, 40, 40, 'long', '#e83a2a', '#3a8a2a', 3);
+crop('melon', 'Melon', [1], 1, 11, 80, 250, 'round', '#6ac04a', '#3a7a2a');
+crop('blueberry', 'Blueberry', [1], 1, 10, 80, 50, 'berry', '#4a5ad0', '#2a3a8a', 4);
+crop('pumpkin', 'Pumpkin', [2], 2, 12, 100, 320, 'round', '#f08a2a', '#7a5a2a');
+crop('cranberry', 'Cranberry', [2, 3], 2, 7, 240, 75, 'berry', '#c0203a', '#6a1a2a', 5);
+crop('eggplant', 'Eggplant', [1, 2], 2, 5, 20, 60, 'long', '#6a3a8a', '#3a7a3a', 5, true);
+crop('moonpetal', 'Moonpetal', [2], 2, 8, 60, 140, 'flower', '#c8c8ff', '#8a8ae0');
+crop('cabbage', 'Cabbage', [3, 0], 3, 9, 60, 170, 'leafy', '#9ad06a', '#5a9a3a');
+crop('snowpea', 'Snow Pea', [3], 3, 6, 40, 70, 'long', '#9ae08a', '#e8f8f0', 3);
+crop('frostroot', 'Frostroot', [3], 3, 8, 70, 150, 'long', '#bfe8ff', '#5a8ac0');
+crop('glowmelon', 'Glowmelon', [0, 1, 2, 3], 3, 10, 0, 650, 'round', '#9affd8', '#3ac0a0');
+ITEMS.glowmelon_seed.desc = 'Ancient seeds that hum faintly. Grows in any season, and glows brightest in Winter ✨.';
+ITEMS.glowmelon_seed.buy = 0;
+
+/** Crops that thrive in a given season (for the calendar's almanac). */
+export function thrivingIn(season: number) { return Object.values(CROPS).filter((c) => c.best === season && c.id !== 'glowmelon'); }
+
+// ---------- Resources ----------
+it('wood', 'Wood', 'resource', 10, 2, 'log', '#a0703a', '#7a5028');
+it('hardwood', 'Hardwood', 'resource', 0, 15, 'log', '#6a4020', '#4a2a10');
+it('stone', 'Stone', 'resource', 10, 2, 'stone', '#9a9a9a', '#7a7a7a');
+it('fiber', 'Fiber', 'resource', 0, 1, 'fiber', '#6aa040', '#4a7a2a');
+it('sap', 'Sap', 'resource', 0, 2, 'drop', '#c08a3a', '#8a5a20');
+it('coal', 'Coal', 'resource', 0, 15, 'ore', '#2a2a2a', '#4a4a4a');
+it('copper', 'Copper Ore', 'resource', 75, 5, 'ore', '#d8783a', '#8a8a8a');
+it('iron', 'Iron Ore', 'resource', 150, 10, 'ore', '#e8e8f0', '#8a8a8a');
+it('gold', 'Gold Ore', 'resource', 400, 25, 'ore', '#ffd23a', '#8a8a8a');
+it('quartz', 'Quartz', 'resource', 0, 25, 'gem', '#f0f0ff', '#c0c0e0');
+it('amethyst', 'Amethyst', 'resource', 0, 100, 'gem', '#a04ae0', '#6a2aa0');
+it('emerald', 'Emerald', 'resource', 0, 250, 'gem', '#2ad07a', '#1a8a4a');
+it('fire_quartz', 'Fire Quartz', 'resource', 0, 100, 'gem', '#ff6a3a', '#ffd04a', { desc: 'Warm to the touch. Something deep below would love this.' });
+it('clay', 'Clay', 'resource', 0, 20, 'stone', '#c08060', '#9a5a40');
+it('hay', 'Hay', 'resource', 50, 0, 'hay', '#e8c860', '#c0a040', { desc: 'Animal feed. Use on a feeding trough.' });
+
+// ---------- Fish ----------
+export interface FishDef { id: string; where: string[]; seasons: number[]; from: number; to: number; diff: number; rain?: boolean; minRod?: number; weight: number; }
+export const FISH: FishDef[] = [];
+function fish(id: string, name: string, sell: number, c: string, c2: string, where: string[], seasons: number[], from: number, to: number, diff: number, weight = 10, rain?: boolean, minRod?: number) {
+  it(id, name, 'fish', 0, sell, 'fish', c, c2, { energy: Math.round(sell / 3) });
+  FISH.push({ id, where, seasons, from, to, diff, rain, minRod, weight });
+}
+const ALL = [0, 1, 2, 3];
+fish('sardine', 'Sardine', 40, '#9ab0c8', '#5a7090', ['ocean'], ALL, 360, 1140, 25, 14);
+fish('herring', 'Herring', 45, '#b8c8d8', '#6a8098', ['ocean'], [0, 3], 360, 1560, 25, 10);
+fish('tuna', 'Tuna', 110, '#3a5a8a', '#c0c8d8', ['ocean'], [1, 3], 360, 1140, 55, 6);
+fish('pufferfish', 'Pufferfish', 200, '#e8d070', '#a08a30', ['ocean'], [1], 720, 960, 70, 3);
+fish('eel', 'Eel', 85, '#4a5a3a', '#2a3a2a', ['ocean'], [0, 2], 960, 1560, 60, 5, true);
+fish('moon_jelly', 'Moon Jelly', 160, '#e0d0ff', '#a090e0', ['ocean'], ALL, 1200, 1560, 65, 3);
+fish('snapper', 'Coral Snapper', 140, '#ff6a5a', '#ffd0a0', ['island'], ALL, 360, 1560, 50, 10);
+fish('sunfish', 'Sunfish', 30, '#f0c040', '#5a9ad0', ['river', 'lake'], [0, 1], 360, 1140, 15, 14);
+fish('carp', 'Carp', 30, '#a0904a', '#6a5a2a', ['lake', 'pond'], ALL, 360, 1560, 15, 14);
+fish('bass', 'Largemouth Bass', 70, '#5a8a3a', '#d0e0a0', ['lake', 'river'], ALL, 360, 1140, 40, 8);
+fish('trout', 'Rainbow Trout', 65, '#d07a8a', '#8ab0d0', ['river'], [1], 360, 1140, 40, 8);
+fish('salmon', 'Salmon', 75, '#e88a6a', '#8a5a4a', ['river'], [2], 360, 1140, 45, 8);
+fish('catfish', 'Catfish', 200, '#6a6a5a', '#3a3a30', ['river', 'pond'], [0, 2], 360, 1440, 70, 4, true);
+fish('perch', 'Perch', 55, '#c0b040', '#5a6a3a', ['lake', 'river'], [3], 360, 1560, 35, 10);
+fish('ghostfish', 'Ghostfish', 45, '#e8f0f8', '#a0b0c8', ['mine'], ALL, 360, 1560, 45, 10);
+fish('glimmer_koi', 'Glimmer Koi', 600, '#ffb03a', '#fff0d0', ['lake'], ALL, 1080, 1560, 90, 1, false, 2);
+
+// ---------- Forage ----------
+it('wild_garlic', 'Wild Garlic', 'forage', 0, 40, 'leafy', '#e8f0d0', '#6aa040', { energy: 10 });
+it('dandelion', 'Dandelion', 'forage', 0, 30, 'flower', '#ffe040', '#6aa040', { energy: 10 });
+it('sweetberry', 'Sweetberry', 'forage', 0, 30, 'berry', '#e04a8a', '#3a8a3a', { energy: 20 });
+it('blackberry', 'Blackberry', 'forage', 0, 25, 'berry', '#3a2a5a', '#3a8a3a', { energy: 15 });
+it('hazelnut', 'Hazelnut', 'forage', 0, 90, 'nut', '#a06a3a', '#6a4020', { energy: 20 });
+it('mushroom', 'Common Mushroom', 'forage', 0, 40, 'mushroom', '#d8c0a0', '#8a6a4a', { energy: 15 });
+it('chanterelle', 'Chanterelle', 'forage', 0, 160, 'mushroom', '#f0a030', '#c07020', { energy: 30 });
+it('holly', 'Holly', 'forage', 0, 80, 'berry', '#d02030', '#2a6a2a');
+it('winter_root', 'Snowbulb', 'forage', 0, 70, 'round', '#f0f0ff', '#8a9ac0', { energy: 20 });
+it('clam', 'Clam', 'forage', 0, 50, 'shell', '#e8d8c0', '#b09a80');
+it('cockle', 'Cockle', 'forage', 0, 40, 'shell', '#f0c8a0', '#c08a60');
+it('mussel', 'Mussel', 'forage', 0, 30, 'shell', '#3a3a5a', '#6a6a9a');
+it('coral', 'Coral', 'forage', 0, 80, 'coral', '#ff7a7a', '#e04a5a');
+it('sea_urchin', 'Sea Urchin', 'forage', 0, 160, 'urchin', '#5a3a6a', '#8a5a9a');
+it('rainbow_shell', 'Rainbow Shell', 'forage', 0, 300, 'shell', '#ff9ad0', '#9ad0ff', { desc: 'Shimmers every colour at once.' });
+it('pearl', 'Pearl', 'forage', 0, 1500, 'pearl', '#f8f4ff', '#c8c0e0');
+it('coconut', 'Coconut', 'forage', 0, 100, 'round', '#8a5a30', '#5a3a1a', { energy: 30 });
+it('mango', 'Island Mango', 'forage', 0, 150, 'round', '#ffb03a', '#e05a2a', { energy: 50 });
+it('seaweed', 'Seaweed', 'forage', 0, 20, 'fiber', '#2a8a5a', '#1a5a3a', { energy: 5 });
+
+// ---------- Animal products ----------
+it('egg', 'Egg', 'animal', 0, 50, 'egg', '#f8f0e0', '#e0d0b0', { energy: 25 });
+it('duck_egg', 'Duck Egg', 'animal', 0, 95, 'egg', '#c8e0d0', '#a0c0b0', { energy: 30 });
+it('fluff', 'Rabbit Fluff', 'animal', 0, 300, 'wool', '#f8e8f0', '#d8c0d0');
+it('milk', 'Milk', 'animal', 0, 125, 'bottle', '#ffffff', '#c0d8ff', { energy: 40 });
+it('goat_milk', 'Goat Milk', 'animal', 0, 225, 'bottle', '#fffaf0', '#e0c890', { energy: 50 });
+it('wool', 'Wool', 'animal', 0, 340, 'wool', '#f4f0e8', '#d0c8b8');
+it('roe', 'Fish Roe', 'animal', 0, 40, 'roe', '#ff9a5a', '#e06a2a', { energy: 20 });
+
+// ---------- Food ----------
+it('bread', 'Bread', 'food', 120, 60, 'bread', '#d8a050', '#a06a2a', { energy: 50 });
+it('coffee', 'Coffee', 'food', 150, 75, 'cup', '#6a4020', '#f0e8e0', { energy: 30, desc: 'Gives a burst of speed for a couple of hours.' });
+it('pancakes', 'Pancakes', 'food', 200, 100, 'pancake', '#e8b060', '#a05a20', { energy: 80 });
+it('fish_stew', 'Fish Stew', 'food', 300, 150, 'bowl', '#e88a4a', '#c05a2a', { energy: 120, hp: 40 });
+it('berry_tart', 'Berry Tart', 'food', 250, 125, 'pie', '#c03a6a', '#e8b060', { energy: 90, hp: 30 });
+it('mystery_pie', 'Mystery Pie', 'food', 100, 50, 'pie', '#6a8a3a', '#e8b060', { energy: 1, desc: 'Clem refuses to say what is in it. Effects vary.' });
+it('tonic', 'Energy Tonic', 'food', 200, 100, 'bottle', '#5ad07a', '#2a8a4a', { energy: 100 });
+it('health_tonic', 'Healing Tonic', 'food', 150, 75, 'bottle', '#e05a6a', '#a02a3a', { hp: 60, energy: 10 });
+it('pumpkin_soup', 'Pumpkin Soup', 'food', 350, 170, 'bowl', '#f08a2a', '#c05a1a', { energy: 140, hp: 50 });
+
+// ---------- Special ----------
+it('stardust', 'Stardust', 'special', 0, 500, 'star', '#fff4a0', '#ffd040', { desc: 'Collected from a fallen shooting star. Warm, and slightly giggly.' });
+it('bouquet', 'Moonpetal Bouquet', 'special', 200, 0, 'bouquet', '#c8c8ff', '#ff9ab0', { desc: 'Give to someone you have 8+ hearts with to start dating.' });
+it('locket', 'Tidebound Locket', 'special', 5000, 0, 'locket', '#ffd23a', '#5ab0e0', { desc: 'A promise forever. Give to your partner at 10 hearts to propose.' });
+it('underpants', "Mayor's Lucky Underpants", 'special', 0, 0, 'underpants', '#e04a6a', '#ffd040', { desc: 'Polka-dotted. Ceremonial. Do not ask.' });
+it('lantern', "Hob's Old Lantern", 'special', 0, 0, 'lantern', '#c0a040', '#ffe080', { desc: 'Dented, rusty, and much loved.' });
+it('sock', 'Mysterious Sock', 'junk', 0, 1, 'sock', '#8ac0e0', '#e04a6a', { desc: 'Where is the other one? Nobody knows.' });
+it('driftwood', 'Driftwood', 'junk', 0, 5, 'log', '#c8b090', '#9a8060');
+it('old_coin', 'Old Coin', 'artifact', 0, 250, 'coin', '#d8a040', '#a07020', { desc: 'Stamped with a tiny, very tall hat. Donate it to the museum.' });
+it('greeb_hat', "Founder Greeb's Hat", 'furniture', 0, 0, 'hat', '#3a2a4a', '#d0a040', { furn: { w: 1, h: 1, solid: true }, desc: 'Ridiculously tall. Display it proudly.' });
+
+// ---------- Furniture ----------
+function furn(id: string, name: string, buy: number, icon: string, c: string, c2: string, w: number, h: number, solid = true, light = false) {
+  it(id, name, 'furniture', buy, Math.floor(buy / 4), icon, c, c2, { furn: { w, h, solid, light }, desc: `Furniture (${w}x${h}). Use inside your house to place. Interact to pick up.` });
+}
+furn('chair', 'Oak Chair', 150, 'chair', '#a0703a', '#7a5028', 1, 1);
+furn('table', 'Farmhouse Table', 300, 'table', '#a0703a', '#7a5028', 2, 1);
+furn('rug', 'Cosy Rug', 250, 'rug', '#c04a3a', '#e8c070', 3, 2, false);
+furn('lamp', 'Floor Lamp', 250, 'lamp', '#e8d090', '#6a4a2a', 1, 1, true, true);
+furn('plant', 'Potted Fern', 120, 'plant', '#3a9a4a', '#a0603a', 1, 1);
+furn('bookshelf', 'Bookshelf', 500, 'bookshelf', '#7a5028', '#c04a3a', 2, 1);
+furn('painting', 'Seaside Painting', 400, 'painting', '#5ab0e0', '#c09040', 1, 1);
+furn('sofa', 'Plump Sofa', 800, 'sofa', '#5a7ac0', '#3a5a9a', 3, 1);
+furn('fireplace', 'Stone Fireplace', 1500, 'fireplace', '#9a9a9a', '#ff8a3a', 2, 1, true, true);
+furn('aquarium', 'Aquarium', 2000, 'aquarium', '#5ab0e0', '#ffb03a', 2, 1, true, true);
+furn('piano', 'Old Piano', 3000, 'piano', '#3a2a2a', '#f0f0f0', 2, 1);
+furn('telescope', 'Brass Telescope', 2500, 'telescope', '#d0a040', '#6a4a2a', 1, 1);
+
+// ---------- Artifacts (museum) ----------
+const art = (id: string, name: string, icon: string, c: string, c2: string, desc: string, sell = 150) => it(id, name, 'artifact', 0, sell, icon, c, c2, { desc: desc + ' Donate it to the museum.' });
+art('arrowhead', 'Ancient Arrowhead', 'gem', '#8a8a90', '#5a5a60', 'Chipped from flint by someone long ago.');
+art('fossil_shell', 'Fossil Shell', 'shell', '#c8b89a', '#8a7a5a', 'A seashell turned to stone, found far from the sea.');
+art('ancient_doll', 'Ancient Doll', 'doll', '#c09060', '#6a4a2a', 'A tiny carved figure. Its eyes follow you. Lovingly.');
+art('bone_flute', 'Bone Flute', 'long', '#f0e8d0', '#a09070', 'Plays one note. It is a sad note.');
+art('amphora', 'Chipped Amphora', 'amphora', '#c8703a', '#7a3a1a', 'Once held olive oil. Now holds dust and mystery.');
+art('rusty_key', 'Rusty Key', 'key', '#a0603a', '#6a3a1a', 'Opens a door that no longer exists.');
+art('dino_egg', 'Dinosaur Egg', 'egg', '#c8d8a0', '#7a8a5a', 'Definitely not hatching. Probably.', 400);
+art('golden_mask', 'Golden Mask', 'mask', '#ffd23a', '#a07010', 'Treasure of a forgotten island king.', 500);
+art('ancient_seed', 'Ancient Seed', 'nut', '#6a5a3a', '#3a2a1a', 'A seed from a plant nobody has seen in a thousand years.', 200);
+export const ARTIFACT_IDS = ['arrowhead', 'fossil_shell', 'ancient_doll', 'bone_flute', 'amphora', 'rusty_key', 'dino_egg', 'golden_mask', 'ancient_seed', 'old_coin'];
+export const MUSEUM_IDS = [...ARTIFACT_IDS, 'quartz', 'amethyst', 'emerald', 'fire_quartz', 'pearl', 'rainbow_shell'];
+
+// ---------- Cooked dishes & holiday treats ----------
+it('fried_egg', 'Fried Egg', 'food', 0, 70, 'friedegg', '#ffffff', '#ffd23a', { energy: 50 });
+it('baked_potato', 'Baked Potato', 'food', 0, 120, 'round', '#c8a060', '#f0e8c0', { energy: 70 });
+it('salad', 'Garden Salad', 'food', 0, 110, 'bowl', '#6ac04a', '#e83a2a', { energy: 80 });
+it('sushi', 'Sushi Roll', 'food', 0, 180, 'sushi', '#1a2a1a', '#ff8a6a', { energy: 90, hp: 20 });
+it('veggie_stew', 'Veggie Stew', 'food', 0, 220, 'bowl', '#e88a3a', '#6ac04a', { energy: 130, hp: 30 });
+it('pumpkin_pie', 'Pumpkin Pie', 'food', 0, 380, 'pie', '#f08a2a', '#e8b060', { energy: 150, hp: 40 });
+it('christmas_pudding', 'Christmas Pudding', 'food', 0, 300, 'pudding', '#5a2a1a', '#3a9a3a', { energy: 160, hp: 50, desc: 'Rich, dark, and slightly on fire.' });
+it('glow_sorbet', 'Glow Sorbet', 'food', 0, 900, 'bowl', '#9affd8', '#ffffff', { energy: 250, hp: 100, desc: 'Makes your ears glow faintly. Restores almost everything.' });
+it('candy', 'Halloween Candy', 'food', 0, 20, 'candy', '#ff8a2a', '#8a3ac0', { energy: 15 });
+it('chocolates', 'Box of Chocolates', 'special', 300, 60, 'box', '#c0203a', '#ffd23a', { energy: 40, desc: 'A Valentine classic. Romantic villagers adore these.' });
+it('painted_egg', 'Painted Egg', 'special', 0, 20, 'egg', '#ff9ad0', '#9ad0ff', { desc: 'A prize from the Easter Egg Hunt.' });
+it('present', 'Wrapped Present', 'special', 0, 0, 'box', '#3a9a4a', '#e83a3a', { desc: 'A Secret Santa gift! Use it to open.' });
+
+// ---------- Craftables ----------
+it('sprinkler', 'Sprinkler', 'craft', 0, 50, 'sprinkler', '#c8783a', '#5ab0e0', { place: 'sprinkler', desc: 'Place on the farm. Waters the 4 tiles next to it every morning.' });
+it('quality_sprinkler', 'Quality Sprinkler', 'craft', 0, 150, 'sprinkler', '#e8e8f0', '#5ab0e0', { place: 'qsprinkler', desc: 'Place on the farm. Waters all 8 surrounding tiles every morning.' });
+it('scarecrow', 'Scarecrow', 'craft', 0, 50, 'scarecrow', '#e8c860', '#c04a3a', { place: 'scarecrow', desc: 'Place on the farm. Keeps crows off crops within 8 tiles.' });
+it('garden_lamp', 'Garden Lamp', 'craft', 0, 40, 'gardenlamp', '#e8d090', '#4a4a50', { place: 'gardenlamp', desc: 'A little lamp that glows at night. Place it anywhere on the farm.' });
+it('compost', 'Compost', 'craft', 0, 10, 'compost', '#6a4a2a', '#8ac04a', { desc: 'Use on a planted crop: it grows faster and yields more.' });
+
+// ---------- Festival & museum furniture ----------
+furn('easter_basket', 'Easter Basket', 0, 'basket', '#c09050', '#ff9ad0', 1, 1);
+furn('firefly_jar', 'Firefly Jar', 0, 'jar', '#c8e8f0', '#e8ff7a', 1, 1, true, true);
+furn('trophy', 'Derby Trophy', 0, 'trophy', '#ffd23a', '#a07010', 1, 1);
+furn('blue_ribbon', 'Blue Ribbon', 0, 'ribbon', '#3a6ae0', '#ffd23a', 1, 1, false);
+furn('jack_o_lantern', "Jack-o'-Lantern", 0, 'pumpkinlamp', '#f08a2a', '#ffe060', 1, 1, true, true);
+furn('christmas_tree', 'Christmas Tree', 0, 'xmastree', '#2a7a3a', '#ffd23a', 1, 1, true, true);
+furn('museum_bust', 'Marble Bust', 0, 'bust', '#e8e8e8', '#b0b0b0', 1, 1);
+furn('golden_statue', 'Golden Greeb Statue', 0, 'goldstatue', '#ffd23a', '#a07010', 1, 1, true, true);
+for (const id of ['easter_basket', 'firefly_jar', 'trophy', 'blue_ribbon', 'jack_o_lantern', 'christmas_tree', 'museum_bust', 'golden_statue']) ITEMS[id].sell = 0;
+
+export const GIFT_UNIVERSAL_LOVE = ['stardust', 'pearl', 'rainbow_shell', 'glowmelon', 'glow_sorbet', 'golden_mask'];
+export const GIFT_UNIVERSAL_HATE = ['sock', 'driftwood', 'clay', 'coal', 'seaweed'];
+
+export function itemName(id: string) { return ITEMS[id]?.name ?? id; }

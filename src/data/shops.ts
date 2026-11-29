@@ -1,0 +1,88 @@
+import { CROPS, ITEMS } from './items';
+
+export type Entry =
+  | { kind: 'item'; id: string; price: number }
+  | { kind: 'upgrade'; tool: string }
+  | { kind: 'build'; what: 'coop' | 'barn' | 'pond' | 'house' }
+  | { kind: 'animal'; type: string }
+  | { kind: 'pet'; type: 'cat' | 'dog' }
+  | { kind: 'unique'; id: 'boat' | 'divegear' | 'backpack'; price: number };
+
+export interface ShopDef { name: string; keeper: string; open: number; close: number; stock: (s: any) => Entry[]; greet: string; }
+
+const item = (id: string, price = ITEMS[id].buy): Entry => ({ kind: 'item', id, price });
+
+export const ANIMALS: Record<string, { name: string; price: number; home: 'coop' | 'barn'; lvl: number; produce: string; tool?: string; every: number }> = {
+  chicken: { name: 'Chicken', price: 800, home: 'coop', lvl: 1, produce: 'egg', every: 1 },
+  duck: { name: 'Duck', price: 1200, home: 'coop', lvl: 2, produce: 'duck_egg', every: 2 },
+  rabbit: { name: 'Rabbit', price: 4000, home: 'coop', lvl: 3, produce: 'fluff', every: 3 },
+  cow: { name: 'Cow', price: 1500, home: 'barn', lvl: 1, produce: 'milk', tool: 'pail', every: 1 },
+  goat: { name: 'Goat', price: 2500, home: 'barn', lvl: 2, produce: 'goat_milk', tool: 'pail', every: 2 },
+  sheep: { name: 'Sheep', price: 4000, home: 'barn', lvl: 3, produce: 'wool', tool: 'shears', every: 3 },
+};
+
+export const BUILDS: Record<string, { name: string; levels: { gold: number; mats: [string, number][]; desc: string }[] }> = {
+  coop: { name: 'Chicken Coop', levels: [
+    { gold: 1000, mats: [['wood', 50], ['stone', 20]], desc: 'Repair the old coop. Houses 4 birds. Chickens.' },
+    { gold: 4000, mats: [['wood', 150], ['stone', 80]], desc: 'Big Coop: 8 animals. Unlocks ducks.' },
+    { gold: 9000, mats: [['hardwood', 40], ['wood', 200]], desc: 'Deluxe Coop: 12 animals. Unlocks rabbits.' },
+  ] },
+  barn: { name: 'Barn', levels: [
+    { gold: 1500, mats: [['wood', 80], ['stone', 40]], desc: 'Repair the old barn. Houses 4 animals. Cows.' },
+    { gold: 6000, mats: [['wood', 200], ['stone', 120]], desc: 'Big Barn: 8 animals. Unlocks goats.' },
+    { gold: 12000, mats: [['hardwood', 60], ['wood', 250]], desc: 'Deluxe Barn: 12 animals. Unlocks sheep.' },
+  ] },
+  pond: { name: 'Fish Pond', levels: [
+    { gold: 800, mats: [['stone', 60]], desc: 'Restore the fish pond. Holds 5 fish that produce roe.' },
+    { gold: 3000, mats: [['stone', 150], ['wood', 50]], desc: 'Expanded pond: holds 10 fish.' },
+  ] },
+  house: { name: 'Farmhouse', levels: [
+    { gold: 0, mats: [], desc: '' },
+    { gold: 5000, mats: [['wood', 300]], desc: 'Add a kitchen and more room. Needed before marriage.' },
+    { gold: 15000, mats: [['hardwood', 100], ['wood', 200]], desc: 'A grand farmhouse with plenty of space.' },
+  ] },
+};
+
+export const TOOL_UPGRADES = [
+  { name: 'Copper', ore: 'copper', gold: 500 },
+  { name: 'Iron', ore: 'iron', gold: 2000 },
+  { name: 'Gold', ore: 'gold', gold: 5000 },
+];
+
+export const SHOPS: Record<string, ShopDef> = {
+  store: {
+    name: 'Larkspur Provisions', keeper: 'pippa', open: 510, close: 1050, greet: "Welcome in! What'll it be?",
+    stock: (s) => {
+      const seeds = Object.values(CROPS).filter((c) => c.seasons.includes(s.season) && ITEMS[c.seed].buy > 0).map((c) => item(c.seed));
+      const e: Entry[] = [...seeds, item('bread'), item('hay', 60), item('bouquet')];
+      if (s.season === 0 && s.day >= 7 && s.day <= 14) e.push(item('chocolates'));
+      if (s.invSize < 36) e.push({ kind: 'unique', id: 'backpack', price: 2000 });
+      return e;
+    },
+  },
+  cafe: {
+    name: 'The Kettle & Crumb', keeper: 'clem', open: 450, close: 1260, greet: "What can I get you, love?",
+    stock: () => [item('coffee'), item('bread'), item('pancakes'), item('berry_tart'), item('fish_stew'), item('pumpkin_soup'), item('mystery_pie')],
+  },
+  forge: {
+    name: 'Ember Forge', keeper: 'rowan', open: 540, close: 960, greet: 'Need something forged?',
+    stock: () => [{ kind: 'upgrade', tool: 'pick' }, { kind: 'upgrade', tool: 'axe' }, { kind: 'upgrade', tool: 'hoe' }, { kind: 'upgrade', tool: 'can' }, { kind: 'upgrade', tool: 'rod' }, { kind: 'upgrade', tool: 'sword' }, item('copper'), item('iron'), item('gold'), { kind: 'item', id: 'coal', price: 150 }],
+  },
+  carpenter: {
+    name: 'Oakhart Builds', keeper: 'bertram', open: 540, close: 1050, greet: 'Building something?',
+    stock: () => [{ kind: 'build', what: 'coop' }, { kind: 'build', what: 'barn' }, { kind: 'build', what: 'pond' }, { kind: 'build', what: 'house' }, item('wood'), item('stone'),
+      ...['chair', 'table', 'rug', 'lamp', 'plant', 'bookshelf', 'painting', 'sofa', 'fireplace', 'aquarium', 'piano', 'telescope'].map((f) => item(f))],
+  },
+  ranch: {
+    name: 'Meadowlark Ranch', keeper: 'farley', open: 540, close: 960, greet: 'Lookin\' for animals?',
+    stock: () => [item('hay'), ...Object.keys(ANIMALS).map((t) => ({ kind: 'animal', type: t }) as Entry), { kind: 'pet', type: 'cat' }, { kind: 'pet', type: 'dog' }, item('pail'), item('shears')],
+  },
+  boatshop: {
+    name: 'Barnacle Bait & Boats', keeper: 'silas', open: 540, close: 1020, greet: 'Arr! Ready for the sea?',
+    stock: () => [{ kind: 'unique', id: 'boat', price: 5000 }, { kind: 'unique', id: 'divegear', price: 2500 }, item('locket')],
+  },
+  clinic: {
+    name: 'Vale Clinic & Herbs', keeper: 'juniper', open: 540, close: 900, greet: 'Feeling alright?',
+    stock: () => [item('tonic'), item('health_tonic')],
+  },
+};

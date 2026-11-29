@@ -1,0 +1,289 @@
+import type { Look } from '../render/art';
+
+export interface NpcDef {
+  id: string; name: string; title: string; romance: boolean;
+  look: Look;
+  schedule: { t: number; at: string }[];
+  loves: string[]; likes: string[]; hates: string[];
+  intro: string;
+  lines: string[][]; // by heart tier: 0-2, 3-5, 6-8, 9-10
+  rain?: string[];
+  events?: Record<number, string>; // one-off lines at heart thresholds
+  dating?: string[];
+  spouse?: string[];
+  react: { love: string; like: string; meh: string; hate: string };
+  shop?: string;
+}
+
+const h = (hh: number, mm = 0) => hh * 60 + mm;
+
+export const NPCS: NpcDef[] = [
+  {
+    id: 'bramble', name: 'Mayor Bramble', title: 'Mayor of Driftwood Hollow', romance: false,
+    look: { skin: '#f0c8a0', hair: '#d8d8d8', style: 'bald', shirt: '#6a3a7a', pants: '#3a2a3a', hat: 'top', beard: '#d8d8d8' },
+    schedule: [{ t: h(6), at: 'manor:in' }, { t: h(9), at: 'town:square_n' }, { t: h(12), at: 'manor:in' }, { t: h(14), at: 'town:board' }, { t: h(18), at: 'cafe:seat5' }, { t: h(21), at: 'manor:in' }],
+    loves: ['pumpkin_soup', 'old_coin', 'underpants'], likes: ['bread', 'coffee', 'pumpkin', 'dandelion', 'sunbell'], hates: ['sock', 'seaweed', 'driftwood'],
+    intro: "Ah! The new farmer! Welcome to Driftwood Hollow, three-time runner-up for 'Most Adequate Village'. With your help, this year we shall be adequate-er than ever!",
+    lines: [
+      ["Do keep the farm tidy. The Tidiest Town judges could arrive at any moment. They never have. But they COULD.", "I've been mayor for 22 years. Nobody else ran. I like to call it a landslide.", "The fountain was installed by my great-grandfather. It has never once worked on a Tuesday.", "If you see a goose, do not make eye contact. Long story. Town-wide policy."],
+      ["You're settling in far better than the last farmer. He left after the Goose Incident. We don't talk about the Goose Incident.", "I practise my speeches on the ducks. Tough crowd. One of them heckled.", "The founder of this town, Greeb, was a visionary. Also, I'm told, about four feet tall. Hence the hat."],
+      ["Between you and me, {player}, the town feels more alive since you arrived. Even the fountain gurgled hopefully on Tuesday.", "I've started drafting a speech about you. It's mostly adjectives at this stage."],
+      ["When I retire, I want my portrait hung next to Greeb's. Slightly higher. Just slightly.", "You're the heart of this town now. Don't tell the fountain, it gets jealous."],
+    ],
+    rain: ["Rain! Excellent for the crops, terrible for my hat."],
+    events: { 3: "Ahem. {player}. A delicate matter. I have... misplaced my lucky ceremonial undergarments. In the mines. Do NOT ask how. If you find them, there is a reward. And eternal discretion." },
+    react: { love: "My word! This is magnificent! I shall mention you in my next speech. Twice!", like: "How very thoughtful. The town thanks you. I am the town, in a sense.", meh: "Ah. A gift. How... municipal.", hate: "I shall have this filed. Under 'B'. For 'bin'." },
+  },
+  {
+    id: 'pippa', name: 'Pippa', title: 'Larkspur Provisions', romance: false, shop: 'store',
+    look: { skin: '#f8d8b8', hair: '#d06a3a', style: 'bun', shirt: '#5aa070', pants: '#3a4a6a', dress: true },
+    schedule: [{ t: h(6), at: 'store:home' }, { t: h(8, 30), at: 'store:counter' }, { t: h(17, 30), at: 'cafe:seat1' }, { t: h(21), at: 'store:home' }],
+    loves: ['strawberry', 'chanterelle', 'berry_tart'], likes: ['sunbell', 'egg', 'milk', 'dandelion', 'bread'], hates: ['coal', 'sock'],
+    intro: "Ooh, a new face! I'm Pippa, I run Larkspur Provisions. Seeds, snacks, gossip, all very reasonably priced. The gossip is free. Mostly.",
+    lines: [
+      ["Turnips are a great starter crop. Fast, cheap, and they never talk back.", "Bramble asked me to stock 'ceremonial goose repellent'. I don't know what that is and neither does he.", "Fun fact: I've memorised the price of every item in the shop. Not-fun fact: I dream about it."],
+      ["Rowan bought a notebook last week and blushed when I asked what for. Poetry. Definitely poetry.", "If you plant strawberries in spring, they keep coming back. Like Hob's stories!"],
+      ["You're my favourite customer, {player}. Don't tell Bramble, he thinks it's him.", "I put aside the best seeds for you. Shh."],
+      ["Running a shop gets lonely sometimes. You make the days brighter, you know that?"],
+    ],
+    react: { love: "Oh my stars, you remembered! You're an absolute treasure!", like: "Aww, thank you! I'm going to put this on the counter so everyone sees.", meh: "Oh! Thanks, {player}.", hate: "Er... I'll just... restock this. Somewhere far away." },
+  },
+  {
+    id: 'rowan', name: 'Rowan', title: 'Ember Forge', romance: true, shop: 'forge',
+    look: { skin: '#c88a5a', hair: '#2a2a2a', style: 'spiky', shirt: '#8a3a2a', pants: '#3a3a3a' },
+    schedule: [{ t: h(6), at: 'home_rowan:in' }, { t: h(9), at: 'forge:counter' }, { t: h(16), at: 'town:forge_out' }, { t: h(19), at: 'cafe:seat2' }, { t: h(22), at: 'home_rowan:in' }],
+    loves: ['fire_quartz', 'gold', 'emerald', 'coffee'], likes: ['iron', 'copper', 'amethyst', 'fish_stew', 'quartz'], hates: ['moonpetal', 'sunbell', 'seaweed'],
+    intro: "Oh. Hi. I'm Rowan. I run the forge. If your tools need upgrading, bring ore. If you need conversation... I'm working on that.",
+    lines: [
+      ["Copper, iron, gold. Bring me five of any and I'll make your tools sing. Metaphorically. They don't actually sing. Yet.", "Hammering is like music. Loud, repetitive music that the neighbours complain about.", "..."],
+      ["I wrote a poem about iron ore. It's called 'Iron Ore'. That's the whole poem.", "Old Hob taught me smithing. He also taught me to never trust a cave that hums."],
+      ["You're easy to talk to, {player}. That's... rare. For me.", "I made you a horseshoe for luck. Then I remembered you don't have a horse. Keep it anyway."],
+      ["When the forge is quiet at night, I think about you. Is that weird? That was weird. Forget I said it. Don't forget it."],
+    ],
+    events: { 4: "I wrote another poem. It's about... someone who arrived on a train. It's not about you. It's a little bit about you.", 7: "Can I tell you something? Before you came, I mostly talked to the anvil. Now I talk to you. The anvil's jealous." },
+    dating: ["I've started a new poem. It's ninety percent your name.", "Meet me at the café later? I'll pay. I'll overpay, probably. I'm nervous."],
+    spouse: ["Morning. I sharpened your hoe while you slept. Romantic, right?", "I love our home. It's warm, like a forge, but with fewer sparks. Mostly."],
+    react: { love: "This... this is perfect. You actually get me. Thank you.", like: "Oh, nice. Thanks. Really.", meh: "Uh, thanks.", hate: "Flowers? I... sneeze. A lot. Sorry." },
+  },
+  {
+    id: 'goldie', name: 'Goldie', title: 'Sailor & Fisher', romance: true,
+    look: { skin: '#e8b890', hair: '#f0c040', style: 'pony', shirt: '#2a6a9a', pants: '#e8e0c8', hat: 'bandana' },
+    schedule: [{ t: h(6), at: 'beach:dock_end' }, { t: h(13), at: 'beach:shore' }, { t: h(18), at: 'cafe:seat3' }, { t: h(21), at: 'home_goldie:in' }],
+    loves: ['tuna', 'pufferfish', 'coral', 'pearl', 'mango'], likes: ['sardine', 'fish_stew', 'coconut', 'clam'], hates: ['sock', 'turnip'],
+    intro: "Ahoy, landlubber! Goldie Fenn, best angler on this coast. Here, take my spare rod. Can't have a neighbour who doesn't fish. That's just sad.",
+    lines: [
+      ["The sea's in a good mood today. You can tell by how hard it slaps the dock.", "Silas says he once wrestled a squid. Silas says a lot of things.", "Fish bite better at dawn. So do I. Don't talk to me before coffee."],
+      ["Ever sailed out past the reef? There are islands out there that weren't there yesterday. I'm not crazy. Mostly.", "If you get a boat from Silas, I'll race you. I'll win, but I'll race you."],
+      ["You've got salt in your veins, {player}. I can tell. That's a compliment, not a medical diagnosis.", "I named a fish after you. Then I ate it. It's a tradition. Probably."],
+      ["Sunsets used to be just sunsets. Now I keep wanting to show them to you."],
+    ],
+    events: { 4: "Want to know a secret? Dive spots bubble when there's something good below. I found a pearl once. Kept it in my sock drawer. Then I lost the drawer.", 7: "I've sailed every inch of this coast. Never wanted anyone in the boat with me before. Just so you know." },
+    dating: ["Hey, sweetheart. Caught you looking at me. Caught. Fishing joke. I'm hilarious.", "Let's go sailing at sunset sometime. I'll steer. You look pretty."],
+    spouse: ["Morning! I already checked the tides. They're tidal. Love you.", "Our home's the best harbour I've ever docked in."],
+    react: { love: "No way! You know me so well it's scary. Thank you!", like: "Ha! Nice one, thanks!", meh: "Oh. Cool. Cheers.", hate: "A turnip? What am I, a rabbit?" },
+  },
+  {
+    id: 'ellis', name: 'Ellis', title: 'Painter', romance: true,
+    look: { skin: '#f0d0b0', hair: '#6a3a8a', style: 'long', shirt: '#e8e0c8', pants: '#4a5a3a', glasses: true },
+    schedule: [{ t: h(6), at: 'home_ellis:in' }, { t: h(9), at: 'town:square_w' }, { t: h(13), at: 'forest:river' }, { t: h(17), at: 'town:square_e' }, { t: h(20), at: 'home_ellis:in' }],
+    loves: ['moonpetal', 'amethyst', 'sock', 'coffee'], likes: ['sunbell', 'blackberry', 'quartz', 'coral', 'rainbow_shell'], hates: ['coal', 'stone', 'hay'],
+    intro: "Mm? Oh. You're the new one. I'm Ellis. I paint. Mostly the fountain. It's the only thing in town that holds still long enough.",
+    lines: [
+      ["Art is suffering. Also, this paint is three years old.", "I'm working on a series called 'Grey Things In Driftwood Hollow'. It's a long series.", "Don't look at my canvas. Okay, you can look. Okay, stop looking."],
+      ["You've got interesting colours, {player}. Mud brown, mostly. In a good way.", "I collect odd socks. Each one has a story. None of them have a partner. Relatable."],
+      ["I painted your farm from the hill. It looked... hopeful. I haven't painted hopeful in a while.", "Wren thinks there's a moss creature in the forest. I've painted it. I've never seen it. I just believe her."],
+      ["You're my favourite thing to paint. Don't make it weird. I already did."],
+    ],
+    events: { 4: "Here's a thing nobody knows: I painted the mushroom ring in the forest and noticed the stones have symbols. Sun, rain, leaf, moon, star. I think they're in the wrong order. Or waiting for someone to find the right one.", 7: "I used to paint alone because it was easier. Now it's just quieter. I don't like quiet as much anymore." },
+    dating: ["I've run out of purple paint. I used it all on a painting of you. Worth it.", "Sit for me sometime? I'll paint you as a noble knight. Or a noble turnip. Your call."],
+    spouse: ["Good morning, my favourite subject.", "I hung your portrait in the hall. It follows you with its eyes. Intentionally."],
+    react: { love: "Oh. Oh! This is... I'm going to paint this. I'm going to paint YOU holding this.", like: "Hm. That's actually nice. Thank you.", meh: "Thanks, I guess.", hate: "Is this... a rock? Is this conceptual?" },
+  },
+  {
+    id: 'juniper', name: 'Dr. Juniper', title: 'Vale Clinic & Herbs', romance: true, shop: 'clinic',
+    look: { skin: '#a86a4a', hair: '#1a1a2a', style: 'short', shirt: '#f0f0f0', pants: '#3a6a5a' },
+    schedule: [{ t: h(6), at: 'clinic:in' }, { t: h(9), at: 'clinic:counter' }, { t: h(15), at: 'forest:mushrooms' }, { t: h(19), at: 'clinic:in' }],
+    loves: ['chanterelle', 'mushroom', 'emerald', 'tonic'], likes: ['wild_garlic', 'hazelnut', 'holly', 'pumpkin_soup', 'milk'], hates: ['mystery_pie', 'sock', 'coffee'],
+    intro: "Hello! Dr. Juniper Vale. Doctor, herbalist, and amateur mycologist, that's mushrooms. If you get hurt, come see me. If you find interesting mushrooms, DEFINITELY come see me.",
+    lines: [
+      ["Remember to eat! Your energy matters. And not Clem's mystery pie. I've seen the reports.", "Did you know some fungi are bioluminescent? I did. I know a lot of things. Mostly about fungi.", "Mining is dangerous. Carry healing tonics. And a friend. Preferably a friend with healing tonics."],
+      ["I found a mushroom shaped like Mayor Bramble yesterday. I haven't told him. I've told everyone else.", "The forest at dusk has the best chanterelles. And possibly ghosts. Unconfirmed."],
+      ["You're surprisingly good company for someone who keeps getting dirt in my clinic, {player}.", "I've started saving the rare mushrooms for you. That's basically a love letter, scientifically."],
+      ["I never thought I'd find someone as interesting as a mushroom. And yet."],
+    ],
+    events: { 4: "Professional opinion: you work too hard. Prescription: sit with me by the river sometime. It's very medical.", 7: "I've catalogued 214 species of fungi. I've never catalogued a feeling before. I think I'm catalogueing one now." },
+    dating: ["Your heart rate seems elevated. Oh wait, that's mine.", "Mushroom foraging date? It's romantic if you squint and also love mushrooms."],
+    spouse: ["Morning, love. I made you a herbal tea. It's mostly herbs. Mostly.", "You're my favourite discovery."],
+    react: { love: "Oh, this is a magnificent specimen! I'm going to press it. And frame it. And cry a little.", like: "Ooh, how lovely! Thank you!", meh: "Thank you, that's kind.", hate: "Medically speaking, absolutely not." },
+  },
+  {
+    id: 'hob', name: 'Old Hob', title: 'Retired Miner', romance: false,
+    look: { skin: '#e0b090', hair: '#e8e8e8', style: 'short', shirt: '#6a5a3a', pants: '#3a3a4a', beard: '#f0f0f0', hat: 'miner' },
+    schedule: [{ t: h(6), at: 'home_hob:in' }, { t: h(8), at: 'mountain:mine_mouth' }, { t: h(12), at: 'cafe:seat4' }, { t: h(16), at: 'mountain:lake' }, { t: h(20), at: 'home_hob:in' }],
+    loves: ['gold', 'fish_stew', 'lantern', 'emerald'], likes: ['coal', 'iron', 'bread', 'coffee', 'pumpkin_soup'], hates: ['sunbell', 'moonpetal'],
+    intro: "Eh? A new miner? Farmer? Same thing, both involve dirt. Name's Hob. Here, take this old sword. The mines have critters, and critters have opinions.",
+    lines: [
+      ["I once mined a gem so big it had its own weather. True story. Mostly.", "The deeper you go, the better the ore. And the angrier the dust puffs.", "Every five floors there's a lift. Saves the knees. I have no knees left. Just memories of knees."],
+      ["Fire quartz comes from deep down, past floor twelve. Something even deeper is always cold and wants it. Don't ask me how I know.", "Lost my old lantern years ago. Buried it, actually. Under the lone stone by the lake, on the sunrise side. Then I forgot which stone. Then I forgot which lake."],
+      ["You remind me of me, {player}. Before the back went. And the hair. And the knees.", "Rowan was a scrawny kid when I taught him. Still scrawny. Good smith though."],
+      ["When I'm gone, the mountain's yours to look after. Not yet though. I've got at least ten more tall tales in me."],
+    ],
+    react: { love: "Well I'll be! Haven't had one of these since the Great Cave-In of... well, a while. Thank you, friend.", like: "Ha! Good stuff. Cheers.", meh: "Mm. Ta.", hate: "Flowers? I'm a miner, not a meadow." },
+  },
+  {
+    id: 'clem', name: 'Clem', title: 'The Kettle & Crumb', romance: false, shop: 'cafe',
+    look: { skin: '#f8d0b0', hair: '#8a4a2a', style: 'bun', shirt: '#f0e0a0', pants: '#c05a5a', dress: true },
+    schedule: [{ t: h(6), at: 'cafe:back' }, { t: h(7, 30), at: 'cafe:counter' }, { t: h(21), at: 'cafe:back' }],
+    loves: ['strawberry', 'pumpkin', 'blueberry', 'egg'], likes: ['milk', 'wild_garlic', 'hazelnut', 'cranberry'], hates: ['coal', 'sock', 'fiber'],
+    intro: "Welcome to the Kettle & Crumb, love! I'm Clem. Coffee, cakes and the occasional pun. You look like you could do with a scone. Everyone could do with a scone.",
+    lines: [
+      ["Why did the baker quit? He couldn't make enough dough. ...I'm the baker. I'm fine.", "The mystery pie is a mystery even to me. That's what makes it fun!", "Lettuce turnip the beet, as I always say. Nobody else says it. Just me."],
+      ["Pippa comes in every evening and orders 'the usual'. The usual changes every time. I love her.", "Bring me a pumpkin in autumn and I'll love you forever. Or at least until winter."],
+      ["You're one of my regulars now, {player}. That means you get a free smile with every purchase.", "I named a pastry after you. It's sweet, a bit flaky, and always turns up."],
+      ["This town's like a family. You're part of it now. Pass the jam."],
+    ],
+    react: { love: "Oh, you've made my week! I'm baking something special with this!", like: "Ooh, lovely! Ta, love!", meh: "Thanks, sweetheart.", hate: "What am I meant to do with this? Bake it? No. No I am not." },
+  },
+  {
+    id: 'farley', name: 'Farley', title: 'Meadowlark Ranch', romance: false, shop: 'ranch',
+    look: { skin: '#d8a070', hair: '#a07040', style: 'short', shirt: '#4a7aaa', pants: '#5a4a3a', hat: 'straw' },
+    schedule: [{ t: h(6), at: 'ranch:back' }, { t: h(9), at: 'ranch:counter' }, { t: h(16), at: 'forest:pasture' }, { t: h(20), at: 'ranch:back' }],
+    loves: ['hay', 'milk', 'wool', 'pumpkin'], likes: ['egg', 'corn', 'turnip', 'potato'], hates: ['fish_stew', 'sardine', 'sock'],
+    intro: "Howdy. Farley. I sell animals, hay, the works. Fair warning: I get along with cows better than people. Cows don't ask about the weather.",
+    lines: [
+      ["Chickens need a coop, cows need a barn. Fix 'em up with Bertram and come see me.", "Animals need feeding every day. Put hay in the trough. Pet 'em too. They like that. I like that.", "My best cow, Moolinda, can count to three. She chooses not to."],
+      ["Pets are good company. Cat or dog, I don't judge. Okay I judge a bit. Dogs.", "A happy animal makes better produce. Same with farmers, I reckon."],
+      ["You treat your animals right, {player}. That's all I ask of anyone.", "Moolinda asked about you. Well. She mooed. In your direction."],
+      ["Reckon you're the best rancher this side of the river. Don't let it go to your head. Let it go to your heart."],
+    ],
+    react: { love: "Well now. That's real nice. The cows'll be jealous.", like: "Appreciate it.", meh: "Mm. Thanks.", hate: "No offence, but I don't eat my friends' friends." },
+  },
+  {
+    id: 'wren', name: 'Wren', title: 'Creature Hunter (age 9)', romance: false,
+    look: { skin: '#f0c8a0', hair: '#e0a030', style: 'pony', shirt: '#e05a5a', pants: '#3a5a8a' },
+    schedule: [{ t: h(6), at: 'home_wren:in' }, { t: h(8), at: 'town:square_s' }, { t: h(11), at: 'beach:tidepools' }, { t: h(15), at: 'forest:ring' }, { t: h(18), at: 'home_wren:in' }],
+    loves: ['rainbow_shell', 'stardust', 'blackberry', 'sweetberry'], likes: ['coral', 'clam', 'egg', 'quartz', 'dandelion'], hates: ['coffee', 'eggplant', 'tonic'],
+    intro: "Are you a GROWN-UP? I'm Wren and I'm a professional creature hunter! There are SECRET CREATURES in Driftwood Hollow and nobody believes me. Do you believe me? Say yes.",
+    lines: [
+      ["Grown-ups never look properly. Creatures hide where grown-ups don't look. Like under stuff. And behind stuff.", "My mum says I can't go in the mines until I'm 'older'. I'm older than yesterday!", "I'm writing a book called 'Secret Creatures Of Driftwood Hollow' by Wren. Chapter one is just a drawing of a frog."],
+      ["You're my official assistant creature hunter now. The pay is zero. But you get a badge. I'll draw you a badge."],
+      ["You're the best grown-up, {player}. Don't tell my mum. Actually do tell her."],
+      ["When I grow up I'm going to be a creature hunter AND a farmer. Like you but with more creatures."],
+    ],
+    react: { love: "WHOA! This is the BEST THING EVER! I'm keeping it forever!", like: "Cool! Thanks!", meh: "Okay. Thanks.", hate: "Ew! Grown-up food!" },
+  },
+  {
+    id: 'bertram', name: 'Bertram', title: 'Oakhart Builds', romance: false, shop: 'carpenter',
+    look: { skin: '#c89070', hair: '#6a4020', style: 'short', shirt: '#c0a040', pants: '#4a3a2a', beard: '#6a4020' },
+    schedule: [{ t: h(6), at: 'carpenter:back' }, { t: h(9), at: 'carpenter:counter' }, { t: h(17, 30), at: 'cafe:seat1b' }, { t: h(21), at: 'carpenter:back' }],
+    loves: ['hardwood', 'pancakes', 'gold'], likes: ['wood', 'stone', 'coffee', 'bread', 'iron'], hates: ['sock', 'seaweed', 'fiber'],
+    intro: "Bertram Oakhart, carpenter. That old coop and barn of yours? Held together by spite and termites. Bring me wood, stone and coin and I'll make 'em sing.",
+    lines: [
+      ["Measure twice, cut once. Or in my case, measure four times, cut, swear, measure again.", "Your house could use an upgrade. Bigger kitchen. More room. Fewer drafts. Fewer spiders. Possibly.", "I build furniture too. Stop by. Sit on something."],
+      ["Ellis keeps asking me to build a frame for a painting of the fountain. Fourth one this month.", "Wood's good, but hardwood's better. Find big stumps and get a better axe."],
+      ["Your farm's coming along nicely, {player}. Proud to have hammered a nail or two into it.", "Built Hob's cabin, y'know. He complained the whole time. Then cried at the end. Good man."],
+      ["If you ever need anything built, just ask. Discounted rate. By which I mean full rate, with a smile."],
+    ],
+    react: { love: "Now THAT'S quality. Thank you kindly.", like: "Useful! Cheers.", meh: "Ah. Thanks.", hate: "Can't build with this. Can't eat it. Can't love it." },
+  },
+  {
+    id: 'silas', name: 'Captain Silas', title: 'Barnacle Bait & Boats', romance: false, shop: 'boatshop',
+    look: { skin: '#d8a080', hair: '#5a5a5a', style: 'short', shirt: '#2a3a5a', pants: '#3a3a3a', beard: '#7a7a7a', hat: 'captain' },
+    schedule: [{ t: h(6), at: 'boatshop:back' }, { t: h(9), at: 'boatshop:counter' }, { t: h(17), at: 'beach:dock' }, { t: h(22), at: 'boatshop:back' }],
+    loves: ['tuna', 'pearl', 'coconut', 'fish_stew'], likes: ['sardine', 'herring', 'coral', 'bread', 'eel'], hates: ['sock', 'turnip', 'sunbell'],
+    intro: "Arr! Captain Silas Brine! I sell boats, dive gear, and the finest bait this side of the horizon. The bait's mostly worms. But FINE worms.",
+    lines: [
+      ["I once wrestled a squid the size of a carriage. It won. We're friends now.", "Get yourself a boat and you can sail to the outer isles. New ones pop up every day. Don't ask me how. The sea's a show-off.", "Dive gear lets you go under at the bubbling spots. Treasure! Pearls! Crabs with attitude!"],
+      ["The sea gives and the sea takes. Mostly my hats. I've lost forty hats.", "Goldie's a fine sailor. Better than me. Don't tell her I said that. She already knows."],
+      ["You've got the heart of a sailor, {player}. And the knees of a farmer. A rare combo."],
+      ["When I hang up my hat for good, you'll inherit my knot collection. Priceless. Also tangled."],
+    ],
+    react: { love: "Shiver me timbers! A treasure fit for a captain!", like: "Arr, that'll do nicely!", meh: "Arr. Thanks, matey.", hate: "Arr... no." },
+  },
+];
+
+/** Extra heart events (many come with a reward, see EVENT_REWARDS in game.ts). 9-heart events need you to be dating. */
+const MORE_EVENTS: Record<string, Record<number, string>> = {
+  bramble: {
+    2: "Between us, {player}: I can't swim. Twenty-two years mayor of a seaside town. I simply stand very confidently near the water.",
+    5: "You've done more for this town in a season than the Tidiest Town committee has done in a decade. And I AM the committee. Take this, from the civic fund. Which is my sock drawer.",
+    8: "When I was a boy, Founder Greeb's statue terrified me. Now I talk to it every morning. It's a very good listener. You're a close second.",
+  },
+  pippa: {
+    2: "Want to know my secret? I bake my own bread for the shop. Here, I wrote the recipe down for you. Wheat, love, and a pinch of gossip.",
+    5: "I set these aside for you: my best strawberry seeds. Plant them in spring and they'll keep fruiting all season. Don't tell the other customers!",
+    8: "Before you came, I used to count the days by deliveries. Now I count them by when you'll pop in. Is that silly? Don't answer that.",
+  },
+  rowan: {
+    2: "I forged a tiny horse out of scrap. It's for you. It's not a real horse. It's three nails and optimism.",
+    9: "I wrote you a whole poem. It's forty lines. I'll read you one: 'Your laugh is like a well-tempered blade.' ...That's a compliment in blacksmith.",
+  },
+  goldie: {
+    2: "Here's a secret old sailors know: raw fish, seaweed and a bit of rice. Sushi! I wrote it down for you. Don't let Silas tell you he invented it.",
+    9: "I've got a new chart. It's every place I want to sail. You're on it. Right in the middle. Labelled 'home port'.",
+  },
+  ellis: {
+    2: "I painted you a little seascape. Hang it somewhere. Or don't. I'll just casually check every time I visit.",
+    9: "I finished my 'Grey Things' series. I started a new one. It's called 'Everything Is Colourful Now'. It's mostly you.",
+  },
+  juniper: {
+    2: "Doctor's orders: eat your vegetables. Here's my veggie stew recipe. Carrot, potato, greens. Science has never tasted so good.",
+    9: "I found a fungus that only grows where two different roots meet and share nutrients. I think that's us. That's the most romantic thing I've ever said.",
+  },
+  hob: {
+    2: "Fifty years I worked those mines. Know the best part? Coming up and seeing the sky. Don't you ever stop looking at the sky, kid.",
+    5: "My old fish stew recipe. Two fish and a potato. Kept me alive through the Long Winter of '72. Mostly. Here you go.",
+    8: "Found this in my first week down the mine, before your parents were born. Always meant to give it to someone worth it. That's you.",
+  },
+  clem: {
+    2: "Right, love, it's time you learned pancakes. Flour, egg, milk, and a flip with CONFIDENCE. Here's the recipe card. Tea-stained for authenticity.",
+    5: "My berry tart recipe! Grandma Pott's own. If anyone asks, you came up with it yourself. She was very competitive.",
+    8: "This is my most secret recipe: pumpkin pie. Only family gets this one. So I suppose that makes you family now. Don't cry, you'll get it on the card.",
+  },
+  farley: {
+    2: "Brought you some hay. Figured your animals might like it. Figured you might like it. Not to eat. You know what I mean.",
+    5: "Cows like pumpkin soup. Well, I like pumpkin soup and the cows watch. Here's the recipe.",
+    8: "Moolinda had a calf. I named it after you. It's the first thing I've named after a person. It sneezed when I said it. Good sign.",
+  },
+  wren: {
+    2: "Here's your OFFICIAL ASSISTANT CREATURE HUNTER badge! I drew it myself. The creature on it is a frog. It's always a frog.",
+    5: "I found this in the dirt behind my house! It's an ANCIENT DOLL. Probably cursed. You have it. For the museum. Definitely not because it's staring at me.",
+    8: "When I grow up I'm going to write a book about you. Chapter one: you arrived on a train. Chapter two: CREATURES. It's going to be a bestseller.",
+  },
+  bertram: {
+    2: "Made you a couple of garden lamps from offcuts. Your farm's dark at night. Can't have you tripping over turnips.",
+    5: "Had some copper lying about. Knocked together two sprinklers for you. Pop them in a field, they'll water the crops each morning. Saves the back.",
+    8: "Proudest thing I ever built? Hob's cabin. Second proudest is watching your farm come together. Here, have some hardwood. Build something beautiful.",
+  },
+  silas: {
+    2: "I'll tell you a true story. No squid. I was shipwrecked once. Three days on a raft. The only thing that kept me going was knowing someone was waiting on the shore. Goldie's mum. Long time ago.",
+    5: "Found this on a reef years back. Shimmers every colour. Always felt like it was meant for someone else. Turns out it was for you.",
+    8: "Here, take this pearl. Biggest I ever found. Every sailor needs one treasure they never sell. Now you've got yours.",
+  },
+};
+for (const n of NPCS) n.events = { ...(n.events || {}), ...(MORE_EVENTS[n.id] || {}) };
+
+export const BIRTHDAY_LINES: Record<string, string> = {
+  love: "For my birthday? This is PERFECT. Best. Birthday. Ever!",
+  like: "You remembered my birthday! That's so thoughtful, thank you!",
+  meh: "A birthday present! You remembered, that's what counts.",
+  hate: "It's... the thought that counts. On my birthday. Mostly.",
+};
+
+export const NPC_BY_ID: Record<string, NpcDef> = Object.fromEntries(NPCS.map((n) => [n.id, n]));
+
+export const CREATURE_HINTS: Record<string, string> = {
+  mossling: "I saw something mossy hopping near the mushroom ring in the forest! The stones there have pictures. Ellis says they're in some kind of order.",
+  tidepup: "There's a little shell shrine in the tide pools on the beach. It says 'a shell of every colour, when the moon is up'. What shell has EVERY colour?",
+  emberbeetle: "Old Hob says something cold lives really deep in the mines. Floor twenty! It wants something warm. Fire quartz? He wouldn't tell me the rest.",
+  starfinch: "There's an empty silver nest on the mountain peak. It hums at night. I think it wants stardust! Three is a magic number, right?",
+  sprite: "Goldie says sometimes on the outer islands there are glowing stones in a square. When they're all lit up, something sparkly comes out!",
+};
+
+export const CREATURES: Record<string, { name: string; perk: string }> = {
+  mossling: { name: 'Mossling', perk: 'Crops have a chance to grow an extra day overnight.' },
+  tidepup: { name: 'Tidepup', perk: 'Brings sea mist: some crops are watered for you each morning.' },
+  emberbeetle: { name: 'Emberbeetle', perk: 'Warms the soil: crops no longer wither when seasons change.' },
+  starfinch: { name: 'Starfinch', perk: 'Its song makes crops gleam: crops sell for 25% more.' },
+  sprite: { name: 'Isle Sprite', perk: 'Fertile magic: harvests sometimes yield double.' },
+};
