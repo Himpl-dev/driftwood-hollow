@@ -1,16 +1,17 @@
-import { drawChar, mk, Look } from '../render/art';
+import { drawChar, drawPortrait, mk, Look } from '../render/art';
 
 export const SKIN = ['#fbe3cc', '#f0c8a0', '#e8b890', '#d49a6a', '#b07850', '#8a5a3a', '#6a4028', '#4a2c1a'];
 export const HAIR = ['#1a1210', '#3a2418', '#5a3a20', '#8a5a30', '#c04a2a', '#e0a030', '#f0d070', '#e8e0d0', '#8a8a90', '#6a3a8a', '#3a6aaa', '#e86a9a', '#3a8a5a'];
 export const CLOTH = ['#3a7ab8', '#5aa070', '#e0a040', '#c04a5a', '#8a5ac0', '#e86a9a', '#2a6a6a', '#c06a2a', '#e8e0c8', '#f4f4f0', '#3a3a3a', '#4a3a2a', '#3a4a6a', '#6a6a3a'];
-export const STYLES: [string, string][] = [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['pony', 'Ponytail'], ['spiky', 'Spiky'], ['bald', 'Bald']];
+export const STYLES: [string, string][] = [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['pony', 'Ponytail'], ['curly', 'Curly'], ['braids', 'Braids'], ['spiky', 'Spiky'], ['mohawk', 'Mohawk'], ['bald', 'Bald']];
+export const EYES = ['#3a2a1a', '#5a3a1a', '#2a4a7a', '#3a6a4a', '#5a6a7a', '#6a4a8a', '#8a6a2a'];
 export const HATS: [string, string][] = [['', 'None'], ['cap', 'Cap'], ['straw', 'Straw hat'], ['beanie', 'Beanie'], ['bandana', 'Bandana'], ['flower', 'Flower'], ['top', 'Top hat']];
 
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 export function randomLook(): Look {
   return {
-    skin: pick(SKIN), hair: pick(HAIR), style: pick(STYLES)[0], shirt: pick(CLOTH), pants: pick(CLOTH.slice(9)),
+    skin: pick(SKIN), hair: pick(HAIR), style: pick(STYLES)[0], eyes: pick(EYES), shirt: pick(CLOTH), pants: pick(CLOTH.slice(9)),
     hat: Math.random() < 0.4 ? pick(HATS.slice(1))[0] : undefined, dress: Math.random() < 0.3, glasses: Math.random() < 0.2,
   };
 }
@@ -29,6 +30,7 @@ export function mountCreator(root: HTMLElement, initial: Look, onChange?: (l: Lo
   // ---------- Preview ----------
   const left = el('div', 'cr-left');
   const prev = document.createElement('canvas'); prev.width = 144; prev.height = 176; prev.className = 'cr-preview';
+  const face = document.createElement('canvas'); face.width = 96; face.height = 96; face.className = 'cr-face';
   const turn = el('div', 'cr-turn');
   const rot = (d: number) => { dirIdx = (dirIdx + d + 4) % 4; };
   const bL = el('button', 'btn', '⟲') as HTMLButtonElement; bL.title = 'Turn'; bL.onclick = () => rot(-1);
@@ -38,7 +40,10 @@ export function mountCreator(root: HTMLElement, initial: Look, onChange?: (l: Lo
   const rnd = el('button', 'btn', '🎲 Randomise') as HTMLButtonElement;
   rnd.style.textAlign = 'center';
   rnd.onclick = () => { Object.assign(look, { hat: undefined, beard: undefined, glasses: false, dress: false }, randomLook()); render(); };
-  left.append(prev, turn, rnd);
+  left.append(face, prev, turn, rnd);
+  const fc = face.getContext('2d')!; fc.imageSmoothingEnabled = false;
+  const fsmall = mk(32, 32); const fsc = fsmall.getContext('2d')!;
+  const drawFace = () => { fsc.clearRect(0, 0, 32, 32); drawPortrait(fsc, look); fc.fillStyle = '#f0d8a8'; fc.fillRect(0, 0, 96, 96); fc.drawImage(fsmall, 0, 0, 96, 96); };
 
   // ---------- Options ----------
   const right = el('div', 'cr-right');
@@ -62,7 +67,7 @@ export function mountCreator(root: HTMLElement, initial: Look, onChange?: (l: Lo
   };
   requestAnimationFrame(tick);
 
-  const changed = () => { onChange?.({ ...look }); };
+  const changed = () => { drawFace(); onChange?.({ ...look }); };
 
   function swatches(label: string, colors: string[], get: () => string, set: (c: string) => void) {
     const row = el('div', 'cr-row');
@@ -106,6 +111,7 @@ export function mountCreator(root: HTMLElement, initial: Look, onChange?: (l: Lo
     right.innerHTML = '';
     right.append(
       swatches('Skin', SKIN, () => look.skin, (c) => (look.skin = c)),
+      swatches('Eyes', EYES, () => look.eyes || EYES[0], (c) => (look.eyes = c)),
       chooser('Hairstyle', STYLES, () => look.style, (v) => (look.style = v)),
       swatches('Hair colour', HAIR, () => look.hair, (c) => { look.hair = c; if (look.beard) look.beard = c; }),
       swatches('Top', CLOTH, () => look.shirt, (c) => (look.shirt = c)),

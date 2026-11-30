@@ -8,6 +8,8 @@ import { FESTIVALS, BIRTHDAYS, festivalOn } from '../data/calendar';
 import { thrivingIn, CROPS } from '../data/items';
 import * as SZ from './seasonal';
 import { mountCreator, randomLook } from './creator';
+import * as GD from './guide';
+import { familyOf } from '../data/npcs';
 import type { Look } from '../render/art';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -35,7 +37,7 @@ export class UI {
     this.hud.id = 'hud'; this.bars.id = 'bars'; this.hotbar.id = 'hotbar'; this.toasts.id = 'toasts'; this.itemName.id = 'itemname';
     this.dialogEl.id = 'dialog'; this.panelEl.id = 'panel'; this.fishEl.id = 'fish'; this.summaryEl.id = 'summary'; this.oxyEl.id = 'oxygen';
     this.fader.id = 'fader'; this.hint.id = 'help-hint';
-    this.hint.textContent = 'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · C calendar · K craft · J journal · R friends · H help · Esc menu';
+    this.hint.textContent = 'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · M map · C calendar · K craft · J journal · R friends · H help · Esc menu';
     this.timerEl.id = 'timer'; this.root.appendChild(this.timerEl);
     this.bars.innerHTML = `<div class="box bar" id="hpbar"><span class="lbl">HP</span><div class="fill" style="background:#e05a5a"></div></div><div class="box bar"><span class="lbl">E</span><div class="fill" style="background:#5ac04a"></div></div>`;
     this.oxyEl.innerHTML = `<div class="fill"></div>`;
@@ -184,7 +186,7 @@ export class UI {
     }
     if (!this.panelEl.classList.contains('hidden')) {
       const k = this.panelKind;
-      if (inp.wasPressed('escape') || (inp.wasPressed('i') && k === 'inv') || (inp.wasPressed('j') && k === 'journal') || (inp.wasPressed('r') && k === 'rel') || (inp.wasPressed('h') && k === 'help') || (inp.wasPressed('c') && k === 'cal') || (inp.wasPressed('k') && k === 'craft')) { this.closePanel(); return; }
+      if (inp.wasPressed('escape') || (inp.wasPressed('m') && k === 'map') || (inp.wasPressed('i') && k === 'inv') || (inp.wasPressed('j') && k === 'journal') || (inp.wasPressed('r') && k === 'rel') || (inp.wasPressed('h') && k === 'help') || (inp.wasPressed('c') && k === 'cal') || (inp.wasPressed('k') && k === 'craft')) { this.closePanel(); return; }
       // keyboard / controller navigation over the panel's buttons
       const els = Array.from(this.panelEl.querySelectorAll<HTMLElement>('button.btn:not(:disabled), .slot, input[type=range]'));
       if (els.length) {
@@ -219,9 +221,86 @@ export class UI {
     els.forEach((e, i) => e.classList.toggle('focus', i === this.panelFocus));
   }
 
+  // ---------- Tutorial box ----------
+  tutEl: HTMLElement | null = null;
+  tutorial() {
+    const i = this.g.s?.flags?.tut;
+    if (i === undefined || i < 0 || i >= GD.TUT_STEPS.length) { this.tutEl?.remove(); this.tutEl = null; return; }
+    if (!this.tutEl) { this.tutEl = el('div', 'box'); this.tutEl.id = 'tutorial'; this.root.appendChild(this.tutEl); }
+    const st = GD.TUT_STEPS[i];
+    const dots = GD.TUT_STEPS.map((_, k) => `<span class="tdot${k < i ? ' done' : k === i ? ' cur' : ''}"></span>`).join('');
+    this.tutEl.innerHTML = `<div class="ttop"><b>🌱 Farm tutorial</b><span>${i + 1}/${GD.TUT_STEPS.length}</span></div><div class="tdots">${dots}</div>
+      <div class="ttitle">${esc(st.title)}</div><div class="ttext">${esc(st.text)}</div><button class="btn tskip">Skip tutorial</button>`;
+    (this.tutEl.querySelector('.tskip') as HTMLElement).onclick = () => GD.skipTutorial(this.g);
+  }
+
+  // ---------- Town map ----------
+  openMap(tab?: string) {
+    const g = this.g;
+    const areas: [string, string][] = [['town', 'Town'], ['farm', 'Your Farm'], ['beach', 'Beach'], ['forest', 'Forest'], ['mountain', 'Mountain'], ['station', 'Station']];
+    const cur = tab || (areas.some(([id]) => id === g.map.id) ? g.map.id : g.map.id === 'house' || g.map.id === 'coop' || g.map.id === 'barn' ? 'farm' : 'town');
+    const body = this.openPanel('map', '🗺️ Map of Driftwood Hollow');
+    const tabs = this.panelEl.querySelector('.tabs')!;
+    for (const [id, nm] of areas) { const b = el('button', 'btn' + (id === cur ? ' active' : ''), nm) as HTMLButtonElement; b.onclick = () => this.openMap(id); tabs.appendChild(b); }
+    const m = g.world.get(cur);
+    const ts = Math.max(3, Math.min(9, Math.floor(Math.min(760 / m.w, 470 / m.h))));
+    const cv = document.createElement('canvas'); cv.width = m.w * ts; cv.height = m.h * ts; cv.className = 'mapcv';
+    const c = cv.getContext('2d')!;
+    const TILE_COL: Record<number, string> = { 1: '#7cc45e', 2: '#74bc56', 11: '#86ca66', 21: '#5aa048', 3: '#d8b47e', 20: '#b8b0a4', 4: '#f0dca0', 5: '#4a8ad8', 6: '#6ab8e0', 19: '#2a62b0', 7: '#b07a45', 9: '#8a5a32', 10: '#8a7a6a', 26: '#8a7a6a', 12: '#a8794a', 22: '#a8794a', 13: '#9a9088', 14: '#c8c4bc', 25: '#a8d8f8' };
+    const season = g.s.season;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      let col = TILE_COL[m.tiles[y * m.w + x]] || '#555';
+      if (season === 3 && [1, 2, 11, 21].includes(m.tiles[y * m.w + x])) col = '#e4ecf0';
+      c.fillStyle = col; c.fillRect(x * ts, y * ts, ts, ts);
+    }
+    const labels: { x: number; y: number; text: string }[] = [];
+    const NAMES: Record<string, string> = { store: 'Larkspur Provisions (seeds)', cafe: 'Kettle & Crumb (café)', forge: 'Ember Forge (tools)', clinic: 'Clinic', manor: "Mayor's Manor", museum: 'Museum', school: 'School', carpenter: 'Oakhart Builds', boatshop: 'Barnacle Bait & Boats', ranch: 'Meadowlark Ranch (animals)', house: 'Your cabin', coop: 'Coop', barn: 'Barn', home_ellis: "Ellis's house", home_wren: 'The Finch family', home_rowan: "Rowan's house", home_goldie: "Goldie's hut", home_hob: "Hob's cabin" };
+    for (const o of m.objs) {
+      const X = o.x * ts, Y = o.y * ts;
+      if (o.kind === 'tree') { c.fillStyle = season === 2 ? '#c06a2a' : '#2e6a32'; c.beginPath(); c.arc(X + ts / 2, Y + ts / 2, ts * 0.55, 0, Math.PI * 2); c.fill(); }
+      else if (o.kind === 'building') {
+        c.fillStyle = o.data?.style === 'fishpond' ? '#4a8ad8' : '#c8584a'; c.fillRect(X, Y, o.w * ts, o.h * ts);
+        c.strokeStyle = '#3a2010'; c.lineWidth = 1; c.strokeRect(X + 0.5, Y + 0.5, o.w * ts - 1, o.h * ts - 1);
+        const nm = o.data?.to ? NAMES[o.data.to] : o.data?.style === 'fishpond' ? 'Fish pond' : o.data?.locked ? '' : '';
+        if (nm) labels.push({ x: X + (o.w * ts) / 2, y: Y - 3, text: nm });
+      }
+      else if (o.kind === 'mine_entrance') { c.fillStyle = '#1a1210'; c.fillRect(X, Y, o.w * ts, o.h * ts); labels.push({ x: X + o.w * ts / 2, y: Y - 3, text: 'The Mines' }); }
+      else if (o.kind === 'fountain' || o.kind === 'statue' || o.kind === 'board') { c.fillStyle = '#e8e4dc'; c.fillRect(X, Y, o.w * ts, o.h * ts); }
+      else if (o.kind === 'boat' && o.data?.dock) { c.fillStyle = '#8a5a30'; c.fillRect(X, Y, o.w * ts, o.h * ts); labels.push({ x: X + ts, y: Y - 3, text: 'Boat' }); }
+      else if (o.kind === 'rock' || o.kind === 'boulder') { c.fillStyle = '#9a9a9a'; c.fillRect(X + 1, Y + 1, o.w * ts - 2, o.h * ts - 2); }
+    }
+    // exits to other areas
+    const exits = new Map<string, { x: number; y: number; n: number }>();
+    for (const w of m.warps) {
+      if (!['town', 'farm', 'beach', 'forest', 'mountain', 'station'].includes(w.to)) continue;
+      const e = exits.get(w.to) || { x: 0, y: 0, n: 0 }; e.x += w.x; e.y += w.y; e.n++; exits.set(w.to, e);
+    }
+    const nice: Record<string, string> = { town: 'Town', farm: 'Farm', beach: 'Beach', forest: 'Forest', mountain: 'Mountain', station: 'Station' };
+    for (const [to, e] of exits) labels.push({ x: (e.x / e.n) * ts + ts / 2, y: (e.y / e.n) * ts + (e.y / e.n < m.h / 2 ? ts * 3 : -ts), text: `➜ ${nice[to]}` });
+    // villagers out and about on this map
+    for (const n of g.npcs) if (n.map === cur) { c.fillStyle = n.def.look.shirt; c.beginPath(); c.arc(n.x / 16 * ts, (n.y - 6) / 16 * ts, Math.max(2, ts * 0.45), 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff'; c.stroke(); }
+    // labels
+    c.font = `bold ${Math.max(10, ts + 3)}px Trebuchet MS, sans-serif`; c.textAlign = 'center';
+    for (const l of labels) {
+      const hw = c.measureText(l.text).width / 2 + 3;
+      const lx = Math.max(hw, Math.min(cv.width - hw, l.x)), ly = Math.max(14, Math.min(cv.height - 4, l.y));
+      c.lineWidth = 3; c.strokeStyle = 'rgba(40,24,10,0.9)'; c.strokeText(l.text, lx, ly); c.fillStyle = '#fff7e0'; c.fillText(l.text, lx, ly);
+    }
+    // you are here
+    if (g.map.id === cur) {
+      const px = g.player.x / 16 * ts, py = (g.player.y - 6) / 16 * ts;
+      c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(px, py, Math.max(3, ts * 0.7), 0, Math.PI * 2); c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+      c.lineWidth = 3; c.strokeStyle = 'rgba(40,24,10,0.9)'; c.strokeText('You', px, py - ts - 2); c.fillStyle = '#fff'; c.fillText('You', px, py - ts - 2);
+    }
+    const wrap = el('div'); wrap.style.cssText = 'overflow:auto;text-align:center'; wrap.appendChild(cv); body.appendChild(wrap);
+    const here = g.npcs.filter((n) => n.map === cur).map((n) => `<span style="white-space:nowrap"><span class="mdot" style="background:${n.def.look.shirt}"></span>${esc(n.def.name)}</span>`).join(' ');
+    body.appendChild(el('div', 'desc', `${here ? `<b>Villagers here now:</b> ${here}` : 'No villagers here right now.'}<br><small>Press M to close. The red dot is you. Arrows show where paths lead.</small>`));
+  }
+
   // ---------- Calendar ----------
   openCalendar(season = this.g.s.season) {
     const s = this.g.s; this.calSeason = season;
+    GD.tutEvent(this.g, 'calendar');
     const body = this.openPanel('cal', `📅 ${SEASONS[season]} — Year ${s.year}`);
     const tabs = this.panelEl.querySelector('.tabs')!;
     SEASONS.forEach((nm, i) => { const b = el('button', 'btn' + (i === season ? ' active' : ''), nm) as HTMLButtonElement; b.onclick = () => this.openCalendar(i); tabs.appendChild(b); });
@@ -431,7 +510,7 @@ export class UI {
       const row = el('div', 'relrow');
       row.innerHTML = `<img src="${r.met ? portraitURL(n.look, n.id) : ''}" style="${r.met ? '' : 'filter:brightness(0)'}">
         <div style="flex:1"><b>${r.met ? esc(n.name) : '???'}</b>${r.married ? '<span class="tag">Spouse 💍</span>' : r.dating ? '<span class="tag">Dating ♥</span>' : n.romance ? '<span class="tag" style="background:#e0d0ff">Single</span>' : ''}
-        <div><small>${esc(n.title)}</small></div>
+        <div><small>${esc(n.title)}</small>${r.met && familyOf(n.id).length ? ` <small style="color:#7a4a8a">· 👪 ${esc(familyOf(n.id).join(' · '))}</small>` : ''}</div>
         <div class="heart">${'♥'.repeat(hh)}<span class="heart off">${'♥'.repeat(10 - hh)}</span></div>
         <small>${r.talked ? '💬 Talked today' : '💬 Not talked today'} · 🎁 ${r.gifts}/2 gifts this week${known.length ? ` · Known likes: ${known.map(itemName).join(', ')}` : ''}</small></div>`;
       body.appendChild(row);
@@ -471,7 +550,7 @@ export class UI {
       E / Right-click — interact: talk, open doors, harvest, pick up, read signs<br>
       G — give the held item as a gift to the villager you're facing<br>
       F — eat the held food · 1-9, 0, -, = or mouse wheel — choose hotbar slot<br>
-      I — backpack · C — calendar · K — crafting · J — journal & quests · R — relationships · M — mute · H — help · Esc — menu & settings<br>
+      I — backpack · M — town map · C — calendar · K — crafting · J — journal & quests · R — relationships · H — help · Esc — menu, settings & mute<br>
       🎮 Controllers work too: stick/D-pad move · A interact · X use tool · B back · Y backpack · LB/RB hotbar</div>
       <div class="note"><b>Seasons & thriving crops</b><br>Every crop has a season it <b>thrives</b> in ✨ (check the seed description or the calendar's almanac). Thriving crops grow faster and give bigger harvests. A crop planted in one of its other seasons grows a little slower, and crops wither when the season changes to one they can't grow in.</div>
       <div class="note"><b>Calendar, festivals & birthdays</b><br>Press C for the calendar. Driftwood Hollow celebrates New Year, Easter, Valentine's Day, Midsummer, a Fishing Derby, the Harvest Fair, Halloween, Christmas (with a Secret Santa!) and New Year's Eve. On festival days, head to the festival and talk to the host. Birthday gifts count triple.</div>
@@ -489,6 +568,7 @@ export class UI {
       choices: [
         { label: 'Resume' },
         { label: 'Backpack (I)', fn: () => this.openInventory() },
+        { label: 'Town map (M)', fn: () => this.openMap() },
         { label: 'Calendar (C)', fn: () => this.openCalendar() },
         { label: 'Crafting (K)', fn: () => this.openCrafting() },
         { label: 'Journal (J)', fn: () => this.openJournal() },

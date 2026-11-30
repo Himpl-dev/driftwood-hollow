@@ -110,7 +110,8 @@ export function buildTown(): GameMap {
   building(m, 10, 42, 6, 4, 'cottage2', 'home_wren');
   building(m, 63, 42, 6, 4, 'cottage3', 'home_rowan');
   // private houses (locked)
-  building(m, 16, 22, 6, 4, 'cottage2', undefined, { locked: true });
+  building(m, 16, 22, 7, 5, 'school', 'school');
+  m.fill(19, 27, 1, 2, T.Path);
   building(m, 8, 22, 5, 4, 'cottage3', undefined, { locked: true });
   building(m, 55, 21, 7, 5, 'museum', 'museum');
   m.fill(58, 27, 1, 2, T.Path);
@@ -146,6 +147,7 @@ export function buildTown(): GameMap {
   m.edge(79, 29, 79, 31, 'forest', 1, 24, 2);
   m.spot('square_n', 40, 23); m.spot('square_s', 40, 36); m.spot('square_w', 33, 30); m.spot('square_e', 47, 30);
   m.spot('board', 45, 24); m.spot('forge_out', 57, 47);
+  m.spot('garden', 28, 42); m.spot('playground', 36, 42); m.spot('fiddle', 44, 28);
   m.meta.forage = { area: [2, 2, 70, 57], n: 6, items: [['dandelion', 'wild_garlic'], ['sweetberry'], ['blackberry', 'hazelnut'], ['holly', 'winter_root']] };
   return m;
 }
@@ -218,7 +220,7 @@ export function buildBeach(): GameMap {
   scatter(m, r, 26, 2, 3, 67, 22, (x, y) => tree(m, x, y, 'palm'), (x, y) => m.free(x, y) && m.get(x, y) === T.Sand && Math.abs(x - 35) > 2 && Math.abs(x - 41) > 2);
   scatter(m, r, 12, 2, 3, 67, 24, (x, y) => rock(m, x, y), (x, y) => m.free(x, y) && m.get(x, y) === T.Sand && Math.abs(x - 35) > 2 && Math.abs(x - 41) > 2);
   m.edge(34, 0, 36, 0, 'town', 39, 58, 3);
-  m.spot('dock_end', 41, 33); m.spot('dock', 40, 22); m.spot('shore', 24, 23); m.spot('tidepools', 9, 22);
+  m.spot('dock_end', 41, 33); m.spot('dock', 40, 22); m.spot('shore', 24, 23); m.spot('tidepools', 9, 22); m.spot('shore2', 30, 22);
   m.meta.forage = { area: [2, 10, 67, 26], n: 10, sand: true, items: [['clam', 'cockle', 'mussel', 'driftwood'], ['clam', 'cockle', 'coral', 'driftwood'], ['clam', 'mussel', 'coral', 'driftwood'], ['mussel', 'cockle', 'driftwood']] };
   m.meta.fishWhere = 'ocean';
   return m;
@@ -332,11 +334,13 @@ export function buildInterior(id: string, s: any): GameMap | null {
       m = shop(id, 'Larkspur Provisions', 14, 10, 'store', 6);
       decor(m, 'shelf', 9, 2, 2, 1); decor(m, 'shelf', 11, 2, 2, 1); decor(m, 'shelf', 2, 2, 2, 1); decor(m, 'shelf', 4, 2, 2, 1);
       decor(m, 'crate', 11, 6); decor(m, 'crate', 12, 6); decor(m, 'barrel', 2, 7); decor(m, 'plant', 12, 8);
+      m.spot('home2', 9, 6); m.spot('home3', 9, 8); m.spot('helper', 6, 3);
       return m;
     case 'cafe':
       m = shop(id, 'The Kettle & Crumb', 16, 10, 'cafe', 5);
       for (const [x, y] of [[10, 5], [13, 5], [10, 7], [13, 7]]) decor(m, 'cafetable', x, y);
       m.spot('seat1', 9, 5); m.spot('seat1b', 11, 5); m.spot('seat2', 12, 5); m.spot('seat3', 9, 7); m.spot('seat4', 11, 7); m.spot('seat5', 14, 7);
+      m.spot('seat6', 14, 5); m.spot('seat7', 12, 7); m.spot('seat8', 9, 8); m.spot('back2', 12, 3); m.spot('back3', 11, 3);
       decor(m, 'shelf', 2, 2, 2, 1); decor(m, 'oven', 5, 2, 2, 1, true, { light: true }); decor(m, 'plant', 14, 2); decor(m, 'plant', 1, 8);
       return m;
     case 'forge':
@@ -366,7 +370,7 @@ export function buildInterior(id: string, s: any): GameMap | null {
       decor(m, 'desk', 7, 3, 2, 1); decor(m, 'bookcase', 2, 2, 2, 1); decor(m, 'bookcase', 12, 2, 2, 1);
       m.add('furn', 13, 7, { data: { item: 'piano', display: true }, w: 2 }); decor(m, 'portrait', 7, 1, 2, 1, false);
       decor(m, 'plant', 1, 8); decor(m, 'plant', 14, 8);
-      m.spot('in', 8, 5);
+      m.spot('in', 8, 5); m.spot('in2', 10, 5);
       return m;
     case 'home_ellis': case 'home_wren': case 'home_rowan': case 'home_goldie': case 'home_hob': {
       const names: Record<string, string> = { home_ellis: "Ellis's Cottage", home_wren: "Wren's Family Home", home_rowan: "Rowan's House", home_goldie: "Goldie's Hut", home_hob: "Hob's Cabin" };
@@ -376,7 +380,17 @@ export function buildInterior(id: string, s: any): GameMap | null {
       if (id === 'home_wren') decor(m, 'toys', 3, 3, 1, 1, false);
       if (id === 'home_hob') decor(m, 'furnace', 3, 2, 1, 1, true, { light: true });
       if (id === 'home_goldie') decor(m, 'anchor', 3, 2);
-      m.spot('in', 5, 4);
+      m.spot('in', 5, 4); m.spot('in2', 4, 5); m.spot('in3', 7, 5);
+      return m;
+    }
+    case 'school': {
+      m = room(id, 'Driftwood Schoolhouse', 14, 10);
+      decor(m, 'chalkboard', 4, 1, 6, 1, false);
+      decor(m, 'desk', 6, 4, 2, 1);
+      for (const x of [3, 6, 9]) decor(m, 'schooldesk', x, 7);
+      decor(m, 'bookcase', 11, 2, 2, 1); decor(m, 'plant', 1, 2); decor(m, 'globe', 2, 4);
+      m.spot('teacher', 7, 3); m.spot('desk1', 3, 6); m.spot('desk2', 6, 6); m.spot('desk3', 9, 6);
+      m.add('sign', 12, 6, { data: { text: "TODAY'S LESSON (in chalk):\n\"Crops THRIVE in their favourite season.\nTurnips: Spring. Pumpkins: Autumn. Cabbages: Winter.\nHomework: be kind to a beetle.\"" } });
       return m;
     }
     case 'grotto':
@@ -414,6 +428,7 @@ export function buildHouse(s: any): GameMap {
   decor(m, 'window', 5, 1, 2, 1, false);
   decor(m, 'calendar', 4, 1, 1, 1, false);
   decor(m, 'mirror', lvl === 0 ? 7 : 9, 1, 1, 1, false);
+  if (!s.flags.gotTools) m.add('chest', w - 3, 5, { data: { id: 'toolbox', loot: [] } });
   if (lvl === 0) decor(m, 'stove', w - 3, 2);
   if (lvl >= 1) { decor(m, 'stove', w - 5, 2); decor(m, 'counter', w - 4, 2, 2, 1); decor(m, 'window', w - 8, 1, 2, 1, false); }
   if (lvl >= 2) { m.fill(2, h - 6, 6, 4, T.Carpet); decor(m, 'window', 10, 1, 2, 1, false); }
@@ -473,8 +488,8 @@ export function decorateFestival(m: GameMap, f: any) {
   const host = nearFree(m, c.x, c.y + 2, 3) || c;
   m.spot('fest_host', host.x, host.y);
   const taken = new Set([`${host.x},${host.y}`]);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2, r = 3 + (i % 3);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2, r = 3 + (i % 3);
     const p = nearFree(m, Math.round(c.x + Math.cos(a) * r), Math.round(c.y + Math.sin(a) * r * 0.8), 3);
     if (p && !taken.has(`${p.x},${p.y}`)) { taken.add(`${p.x},${p.y}`); m.spot('fest_' + i, p.x, p.y); }
     else m.spot('fest_' + i, host.x, host.y);

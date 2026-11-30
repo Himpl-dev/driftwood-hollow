@@ -101,6 +101,7 @@
   .cr-left { display: flex; flex-direction: column; gap: 8px; align-items: center; }
   .cr-preview { width: 144px; height: 176px; image-rendering: pixelated; border: 4px solid var(--border); border-radius: 10px; }
   .cr-turn { display: flex; gap: 4px; }
+  .cr-face { width: 96px; height: 96px; image-rendering: pixelated; border: 3px solid var(--border); border-radius: 10px; }
   .cr-right { flex: 1; display: flex; flex-direction: column; gap: 6px; }
   .cr-row { display: flex; align-items: center; gap: 10px; }
   .cr-label { width: 92px; font-weight: bold; font-size: 14px; flex: none; }
@@ -124,6 +125,16 @@
   .calday.past { opacity: .5; }
   #timer { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 22px; font-weight: bold; z-index: 45; }
   .slot.focus, input.focus { outline: 3px solid #3f7fbf; }
+  #tutorial { position: fixed; top: 40px; left: 12px; width: 300px; padding: 10px 14px; z-index: 30; font-size: 14px; animation: fadeup .4s both; }
+  #tutorial .ttop { display: flex; justify-content: space-between; }
+  #tutorial .tdots { display: flex; gap: 4px; margin: 6px 0; }
+  #tutorial .tdot { width: 22px; height: 6px; border-radius: 3px; background: #d9c09a; }
+  #tutorial .tdot.done { background: #5aa04a; } #tutorial .tdot.cur { background: #e0903a; }
+  #tutorial .ttitle { font-weight: bold; font-size: 17px; color: #8a3a1a; }
+  #tutorial .ttext { line-height: 1.4; margin: 4px 0 8px; }
+  #tutorial .tskip { font-size: 12px; padding: 2px 8px; }
+  .mapcv { image-rendering: pixelated; border: 3px solid var(--border); border-radius: 8px; max-width: 100%; }
+  .mdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #fff; margin: 0 3px 0 6px; vertical-align: middle; }
   #help-hint { position: fixed; top: 12px; left: 12px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; opacity: .85; }
 </style>
 </head>

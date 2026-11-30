@@ -202,6 +202,128 @@ export const NPCS: NpcDef[] = [
   },
 ];
 
+// ======================= MORE VILLAGERS (families) =======================
+const r4 = (love: string, like: string, meh: string, hate: string) => ({ love, like, meh, hate });
+NPCS.push(
+  {
+    id: 'marjorie', name: 'Marjorie', title: "Head Gardener (and the Mayor's wife)", romance: false,
+    look: { skin: '#f0c8a0', hair: '#c8c8d0', style: 'bun', shirt: '#8a5aa0', pants: '#4a3a4a', dress: true, glasses: true, hat: 'flower', eyes: '#3a6a5a' },
+    schedule: [{ t: h(6), at: 'manor:in2' }, { t: h(8, 30), at: 'town:garden' }, { t: h(13), at: 'manor:in2' }, { t: h(15), at: 'town:garden' }, { t: h(18), at: 'cafe:seat6' }, { t: h(21), at: 'manor:in2' }],
+    loves: ['sunbell', 'moonpetal', 'strawberry', 'berry_tart'], likes: ['dandelion', 'cabbage', 'tomato', 'coffee', 'holly'], hates: ['fiber', 'coal', 'sock'],
+    intro: "So YOU'RE the new farmer Bramble won't stop talking about. Marjorie Bramble. I run the town gardens, the flower show, and, between us, the town. My husband handles the speeches.",
+    lines: [
+      ["I've won the Driftwood Flower Show eleven years running. I'm also the only judge. Coincidence.", 'Bramble thinks he chose the town colours. I let him think that.', 'Weeds are just flowers with poor manners. Pull them firmly but politely.'],
+      ['Forty years married to Bramble. The secret is two separate armchairs and one shared sense of humour.', 'Sunbells love Summer. Plant them in Spring and they sulk until June. Like my husband.'],
+      ["You have a gardener's hands, {player}. Muddy and capable. I approve.", 'Our children live in the city now. Bramble writes them a speech every birthday. They do not read the speeches.'],
+      ['You remind me of myself at your age. Less hat, more ambition.'],
+    ],
+    events: { 3: "I'll tell you something nobody knows: the Tidiest Town judges DID come once. Bramble was asleep. I sent them away so he'd keep trying. Our little secret." },
+    react: r4('Oh, these are glorious. You have taste. Rare in this town. Present company and husband excluded.', 'How thoughtful. Lovely.', 'Thank you, dear.', 'I shall compost this. With feeling.'),
+  },
+  {
+    id: 'desmond', name: 'Desmond', title: 'Retired Sailor & Fiddler', romance: false,
+    look: { skin: '#7a4a30', hair: '#e8e0d0', style: 'short', shirt: '#3a6aaa', pants: '#3a3a3a', beard: '#e8e0d0', hat: 'beanie', eyes: '#2a1a10' },
+    schedule: [{ t: h(6), at: 'store:home2' }, { t: h(10), at: 'town:fiddle' }, { t: h(15), at: 'beach:shore2' }, { t: h(18), at: 'cafe:seat7' }, { t: h(21), at: 'store:home2' }],
+    loves: ['tuna', 'fish_stew', 'coffee', 'pearl'], likes: ['sardine', 'bread', 'pancakes', 'coral'], hates: ['sock', 'seaweed'],
+    intro: "Desmond Larkspur, at your service! Pippa's husband, Poppy's dad, and the finest fiddler in Driftwood Hollow. Also the only fiddler. Fancy a tune?",
+    lines: [
+      ['Thirty years at sea and I never once got seasick. Landsick, though? Every Tuesday.', "I play the fiddle in the square. Poppy walks past pretending she doesn't know me. That's love.", 'Silas and I sailed together, years back. He tells it with more squid.'],
+      ['Pippa runs the shop, I run my mouth. We make a fine team.', 'Every song I know is about the sea, a lost love, or a sandwich. Mostly the sandwich.'],
+      ["You've got rhythm in your step, {player}. Farmers usually do. It's all that hoeing.", 'I wrote a jig about you. It goes diddle-diddle-turnip. Needs work.'],
+      ["When Poppy was born I played her a lullaby every night. She still hums it when she thinks I'm not listening."],
+    ],
+    react: r4('Ha! You beauty! That deserves a song!', 'Cheers, friend!', 'Ah, thanks.', 'Hmm. I\'ll write a sad song about this.'),
+  },
+  {
+    id: 'poppy', name: 'Poppy', title: "Pippa's Daughter (15)", romance: false,
+    look: { skin: '#b07850', hair: '#c04a2a', style: 'curly', shirt: '#2a2a3a', pants: '#3a4a6a', eyes: '#3a6a3a' },
+    schedule: [{ t: h(6), at: 'store:home3' }, { t: h(9), at: 'school:desk3' }, { t: h(13), at: 'store:helper' }, { t: h(17), at: 'town:square_s' }, { t: h(20), at: 'store:home3' }],
+    loves: ['amethyst', 'moon_jelly', 'chocolates', 'coffee'], likes: ['quartz', 'blackberry', 'candy', 'rainbow_shell'], hates: ['turnip', 'hay', 'sunbell'],
+    intro: "Oh. Hi. I'm Poppy. Yes, that Poppy. The shop lady's kid. And the fiddle man's kid. Please don't mention the fiddle.",
+    lines: [
+      ['This town is SO small. Like, I know everyone. Everyone knows me. I can\'t even sneeze privately.', "Mum makes me work the till after school. I've memorised the price of turnips. Against my will.", 'I draw comics. Mostly about a cat who runs a crime empire. Don\'t look.'],
+      ['Dad played the fiddle at parents\' evening. On purpose. I will never recover.', 'Wren keeps asking me to hunt creatures. I tell her I\'m too old. Then I go anyway. Don\'t tell anyone.'],
+      ["You're actually cool, {player}. For an adult. That's the highest compliment I give.", 'I put you in my comic. You\'re the cat\'s accountant. It\'s a good role.'],
+      ['Maybe this town isn\'t so bad. Don\'t tell Mum I said that. She\'ll make it a sign.'],
+    ],
+    react: r4('Wait, seriously? This is actually amazing. Thanks.', 'Oh, cool. Thanks.', 'Um. Okay. Thanks?', "Ugh. No. What is this. Why."),
+  },
+  {
+    id: 'milo', name: 'Milo', title: 'Beetle Expert (age 7)', romance: false,
+    look: { skin: '#e0b090', hair: '#6a4020', style: 'short', shirt: '#5aa070', pants: '#4a3a2a', kid: true, eyes: '#5a3a1a' },
+    schedule: [{ t: h(6), at: 'cafe:back3' }, { t: h(9), at: 'school:desk1' }, { t: h(13), at: 'town:playground' }, { t: h(17), at: 'cafe:seat8' }, { t: h(20), at: 'cafe:back3' }],
+    loves: ['candy', 'sweetberry', 'blackberry', 'pancakes'], likes: ['egg', 'mushroom', 'clam', 'coral'], hates: ['eggplant', 'coffee', 'cabbage'],
+    intro: "Hi! I'm Milo! My mum makes cakes and my dad makes houses and I make BEETLE HOUSES. Do you like beetles? You should. They're the best.",
+    lines: [
+      ['I found a beetle that was GREEN. Like, really green. I named it Kevin.', "Dad built me a beetle hotel. It has eleven rooms. Kevin has the penthouse.", "Wren is my best friend but she's nine so she's the boss. That's the rule."],
+      ["Mum says I can have a cake if I'm good. I'm always good. I'm VERY good.", 'Grown-ups are weird. They don\'t even look under rocks.'],
+      ["You're my third best friend, {player}! After Wren and Kevin.", 'When I grow up I want to be a carpenter like Dad. Or a beetle. I haven\'t decided.'],
+      ["I'm going to name my next beetle after you! It's going to be the best beetle."],
+    ],
+    react: r4('WOW! This is the BEST! THANK YOU!', 'Ooh! Thanks!', 'Okay! Thanks!', 'Yuck! That\'s grown-up food!'),
+  },
+  {
+    id: 'hazel', name: 'Hazel', title: "Schoolteacher (Wren's mum)", romance: false,
+    look: { skin: '#6a4028', hair: '#1a1210', style: 'braids', shirt: '#e0a040', pants: '#5a3a2a', dress: true, glasses: true, eyes: '#3a2210' },
+    schedule: [{ t: h(6), at: 'home_wren:in2' }, { t: h(8, 30), at: 'school:teacher' }, { t: h(15), at: 'beach:shore' }, { t: h(18), at: 'home_wren:in2' }],
+    loves: ['pumpkin_pie', 'coffee', 'old_coin', 'fossil_shell'], likes: ['bread', 'apple', 'quartz', 'sunbell', 'blueberry'], hates: ['sock', 'coal'],
+    intro: "Hello! I'm Hazel Finch. I teach at the little schoolhouse, and yes, I'm Wren's mother. If she's told you about secret creatures... well, I've stopped arguing.",
+    lines: [
+      ['Three pupils this year: Wren, Milo, and Poppy. Poppy pretends she\'s too old for school. She does all the homework.', "If you ever want to learn about local history, the museum's worth a visit. I helped label half of it.", 'Teaching is just herding cats. Very curious, very loud cats.'],
+      ["Tomas delivers the post. Wren thinks he reads everyone's letters. He doesn't. Mostly.", 'Wren keeps a creature journal. Her spelling is creative. Her drawings are wonderful.'],
+      ["You're good for Wren, {player}. She's been so happy since you arrived. You take her seriously.", 'I grew up in the city. I thought this town would be dull. Twelve years later, I\'m still surprised every day.'],
+      ['Thank you for being part of this town, {player}. And for not laughing at the creature journal.'],
+    ],
+    react: r4('How wonderful! Thank you so much!', 'Oh, how kind. Thank you.', 'Thank you, that\'s sweet.', "I'll... file this under 'lessons learned'."),
+  },
+  {
+    id: 'tomas', name: 'Tomas', title: "Postman (Wren's dad)", romance: false,
+    look: { skin: '#d49a6a', hair: '#3a2418', style: 'short', shirt: '#3a5a9a', pants: '#2a2a3a', beard: '#3a2418', hat: 'cap', eyes: '#2a3a5a' },
+    schedule: [{ t: h(6), at: 'home_wren:in3' }, { t: h(8), at: 'farm:porch' }, { t: h(9, 30), at: 'station:arrive' }, { t: h(11), at: 'town:square_s' }, { t: h(14), at: 'beach:dock' }, { t: h(17), at: 'home_wren:in3' }],
+    loves: ['coffee', 'pancakes', 'fish_stew', 'hazelnut'], likes: ['bread', 'egg', 'sardine', 'mushroom'], hates: ['sock', 'eggplant'],
+    intro: "Morning! Tomas Finch, your friendly postman. Hazel's husband, Wren's dad, and official deliverer of the Mayor's very long letters. Mind the dog. You don't have a dog. Mind it anyway.",
+    lines: [
+      ["I walk twelve miles a day delivering post. The town is two miles across. I get lost a lot.", "The Mayor sends himself letters so the mailbag feels full. I've never told him I know.", 'Wren asked me if postmen are a kind of creature. I said yes. She wrote it down.'],
+      ["Hazel's the clever one in our family. I'm the one who can carry heavy things.", 'Best part of the job? Seeing faces light up when the post comes. Worst part? Geese.'],
+      ["You're on my route every morning now, {player}. Best stop of the day. Don't tell the Mayor.", 'I proposed to Hazel with a letter. Delivered it myself. She said yes before I\'d finished the walk back.'],
+      ["Driftwood Hollow's a better place with you in it. That's official. Postmarked and everything."],
+    ],
+    react: r4('Now that\'s a delivery I\'m happy to sign for!', 'Ta very much!', 'Thanks, friend.', 'Return to sender, I think.'),
+  },
+);
+Object.assign(NPCS.find((n) => n.id === 'wren')!.look, { kid: true });
+NPCS.find((n) => n.id === 'wren')!.schedule = [{ t: h(6), at: 'home_wren:in' }, { t: h(8), at: 'town:square_s' }, { t: h(9), at: 'school:desk2' }, { t: h(13), at: 'beach:tidepools' }, { t: h(15), at: 'forest:ring' }, { t: h(18), at: 'home_wren:in' }];
+NPCS.find((n) => n.id === 'bertram')!.schedule = [{ t: h(6), at: 'cafe:back2' }, { t: h(9), at: 'carpenter:counter' }, { t: h(17, 30), at: 'cafe:seat1b' }, { t: h(21), at: 'cafe:back2' }];
+
+/** Who is married to whom, and who is whose child. Used for dialogue, the relationships list and festivals. */
+export const PARTNERS: [string, string][] = [['bramble', 'marjorie'], ['pippa', 'desmond'], ['clem', 'bertram'], ['hazel', 'tomas']];
+export const PARENTS: Record<string, string[]> = { poppy: ['pippa', 'desmond'], milo: ['clem', 'bertram'], wren: ['hazel', 'tomas'], goldie: ['silas'] };
+export const GRANDPARENTS: Record<string, string[]> = { rowan: ['hob'] };
+export function familyOf(id: string): string[] {
+  const nm = (x: string) => NPCS.find((n) => n.id === x)?.name.replace(/^(Mayor|Dr\.|Captain|Old) /, '') ?? x;
+  const out: string[] = [];
+  const p = PARTNERS.find(([a, b]) => a === id || b === id); if (p) out.push(`Married to ${nm(p[0] === id ? p[1] : p[0])}`);
+  const kids = Object.keys(PARENTS).filter((k) => PARENTS[k].includes(id)); if (kids.length) out.push(`Parent of ${kids.map(nm).join(', ')}`);
+  if (PARENTS[id]) out.push(`Child of ${PARENTS[id].map(nm).join(' & ')}`);
+  const gk = Object.keys(GRANDPARENTS).filter((k) => GRANDPARENTS[k].includes(id)); if (gk.length) out.push(`Grandparent of ${gk.map(nm).join(', ')}`);
+  if (GRANDPARENTS[id]) out.push(`Grandchild of ${GRANDPARENTS[id].map(nm).join(', ')}`);
+  return out;
+}
+// family chatter woven into the existing villagers' everyday lines
+const FAMILY_LINES: [string, string][] = [
+  ['bramble', 'Marjorie runs the town gardens. And the town. And, if I\'m honest, me.'],
+  ['pippa', 'Desmond plays fiddle in the square every morning. Poppy walks the long way round to avoid it.'],
+  ['clem', "Milo's collecting beetles again. Bertram built him a beetle hotel. It's nicer than our house."],
+  ['bertram', 'My boy Milo wants to be a carpenter. Or a beetle. He changes his mind hourly.'],
+  ['wren', "My mum's the teacher so I can never skip school. My dad's the postman so I can never hide my report card."],
+  ['silas', "My Goldie's the best sailor on this coast. Gets it from her mother, rest her soul. Gets the stubbornness from me."],
+  ['goldie', 'Yes, Silas is my dad. Yes, the squid man. No, don\'t ask him about the squid.'],
+  ['hob', 'My grandson Rowan is the best smith in three towns. Don\'t tell him. His head\'s big enough.'],
+  ['rowan', 'Grandad Hob taught me everything I know. Mostly how to complain about my knees.'],
+  ['juniper', 'Milo brought me a beetle with a sore leg. I bandaged it. Professionally. It was very small.'],
+];
+for (const [id, line] of FAMILY_LINES) NPCS.find((n) => n.id === id)!.lines[0].push(line);
+
 /** Extra heart events (many come with a reward, see EVENT_REWARDS in game.ts). 9-heart events need you to be dating. */
 const MORE_EVENTS: Record<string, Record<number, string>> = {
   bramble: {

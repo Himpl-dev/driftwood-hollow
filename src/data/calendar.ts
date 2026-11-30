@@ -23,6 +23,7 @@ export const BIRTHDAYS: Record<string, [number, number]> = {
   rowan: [1, 4], farley: [1, 9], goldie: [1, 17],
   ellis: [2, 3], wren: [2, 9], juniper: [2, 21],
   silas: [3, 3], hob: [3, 9], bertram: [3, 17],
+  marjorie: [0, 26], poppy: [1, 1], hazel: [1, 21], tomas: [2, 11], milo: [2, 24], desmond: [3, 12],
 };
 export function birthdayOn(season: number, day: number) { return Object.keys(BIRTHDAYS).find((id) => BIRTHDAYS[id][0] === season && BIRTHDAYS[id][1] === day) || null; }
 

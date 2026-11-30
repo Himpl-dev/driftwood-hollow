@@ -27,6 +27,8 @@ export class World {
       const m = builders[id]();
       seasonalDecor(m, this.s);
       if (fest && fest.map === id) decorateFestival(m, fest);
+      // make sure every villager standing spot is walkable (no tree or bush on it)
+      for (const sp of Object.values(m.spots)) { const o = m.objAt(sp.x, sp.y); if (o && o.kind !== 'building' && o.kind !== 'sign') m.remove(o); }
       this.maps.set(id, m);
       this.spawnForage(m);
     }

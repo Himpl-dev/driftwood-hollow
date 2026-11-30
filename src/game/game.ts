@@ -14,6 +14,7 @@ import { Npc, AnimalEnt, PetEnt, CreatureEnt, Enemy, Particle, Floater, Streak, 
 import { SaveState, newState, saveGame, loadGame, absDay, hearts, PLAYER_LOOKS, Stack, migrate } from './state';
 import { BIRTHDAY_LINES } from '../data/npcs';
 import * as SZ from './seasonal';
+import * as GD from './guide';
 
 export interface Settings { music: number; sfx: number; text: number; hint: boolean; }
 const SETTINGS_KEY = 'driftwood_hollow_settings';
@@ -38,6 +39,9 @@ export class Game {
   diveReturn: { map: string; x: number; y: number } | null = null; oceanReturn: { x: number; y: number } | null = null;
   divedToday = new Set<string>(); islandsToday = new Set<string>();
   mini: { kind: 'egg' | 'derby'; t: number; count: number } | null = null;
+  marker: { map: string; x: number; y: number } | null = null;
+  markerT = 0;
+  tutEvent(id: string) { GD.tutEvent(this, id); }
   fireworksT = 0;
   settings: Settings = { music: 0.8, sfx: 0.8, text: 60, hint: true };
 
@@ -82,6 +86,7 @@ export class Game {
     this.ui.setPlayVisible(true);
     this.ui.renderHotbar(); this.ui.updateHUD();
     this.applySettings(false);
+    this.ui.tutorial();
     if (s.flags.intro) this.startIntro();
     else { this.ui.toast(`Welcome back, ${s.name}!`); for (const n of SZ.morningNotes(this)) this.ui.toast(n.replace(/<[^>]+>/g, '')); }
   }
@@ -110,16 +115,25 @@ export class Game {
       `${m.intro}`,
       "You must be {player}, old Dunmore's grandchild! He left you his farm, you know. It's just west of town. It's a little... overgrown. Like my eyebrows.",
       ...(this.s.flags.fav ? [`Dunmore always said you were fond of ${this.s.flags.fav}. A person of taste! I myself am fond of ${this.s.flags.fav}. I've never tried it. But I'm fond of it already.`] : []),
-      "Follow the path SOUTH into town, then head WEST to reach your farm. Do drop by the shops, and say hello to everyone. Most of them bite only metaphorically.",
-      "Oh, and one more thing: if you see a goose, do NOT make eye contact. Welcome to Driftwood Hollow!",
+      "Oh, and one thing: if you see a goose, do NOT make eye contact. Town policy.",
+      "Now then! Shall I walk you over to the farm and show you around? It's a short stroll. I'll point out the important bits, and the unimportant bits too, at no extra charge.",
     ], {
       portrait: portraitURL(m.look, m.id), hearts: 0,
-      onClose: () => {
-        this.cutscene = null; this.s.flags.intro = false; this.npc('bramble').freeze = 0;
-        this.ui.toast('Head SOUTH into town, then WEST to your farm.');
-        this.ui.toast('Press H any time for controls.');
-      },
+      choices: [
+        { label: 'Yes please, show me the farm!', fn: () => { this.finishIntro(); GD.startTour(this); } },
+        { label: "I'll find my own way (skip the tour)", fn: () => {
+          this.finishIntro();
+          GD.giveSeeds(this); this.s.flags.hasMap = true;
+          this.ui.dialog(m.name, "Independent! I like it. Follow the path SOUTH into town, then WEST to your farm. Here's a town map (press M) and 15 turnip seeds from the council. Dunmore's tools are in a toolbox inside your cabin. Welcome to Driftwood Hollow!", { portrait: portraitURL(m.look, m.id) });
+          this.ui.toast('Head SOUTH into town, then WEST to your farm.');
+        } },
+      ],
     });
+  }
+
+  finishIntro() {
+    this.cutscene = null; this.s.flags.intro = false; this.npc('bramble').freeze = 0;
+    this.ui.toast('Press H any time for controls.');
   }
 
   // ======================= HELPERS =======================
@@ -265,6 +279,8 @@ export class Game {
     if (this.hudT <= 0) { this.hudT = 0.25; this.ui.updateHUD(); }
     if (this.cutscene && this.cutscene.stage < 3) { this.updateCutscene(dt); this.input.endFrame(); return; }
     if (!this.transitioning && !this.ui.dialogOpen()) SZ.updateMini(this, dt);
+    this.markerT -= dt;
+    if (this.markerT <= 0) { this.markerT = 0.5; GD.updateTutorialMarker(this); }
     SZ.updateFireworks(this, dt);
     if (wasBlocking || this.transitioning || this.ui.isBlocking()) {
       if (this.fishing?.phase === 'reel' && !this.ui.dialogOpen() && this.ui.panelKind === '') this.updateReel(dt);
@@ -317,7 +333,7 @@ export class Game {
     if (im.wasPressed('h')) this.ui.openHelp();
     if (im.wasPressed('c')) this.ui.openCalendar();
     if (im.wasPressed('k')) this.ui.openCrafting();
-    if (im.wasPressed('m')) { this.audio.setMuted(!this.audio.muted); this.ui.toast(this.audio.muted ? 'Sound muted' : 'Sound on'); }
+    if (im.wasPressed('m')) this.ui.openMap();
     if (im.wasPressed('escape')) this.ui.openMenu();
   }
 
@@ -504,7 +520,7 @@ export class Game {
         for (const tt of this.lineTiles([1, 2, 3, 5][lvl])) {
           const ob = m.objAt(tt.x, tt.y);
           if (ob?.kind === 'digspot') { this.dig(ob); continue; }
-          if (!ob && TILLABLE.has(m.get(tt.x, tt.y))) { m.set(tt.x, tt.y, T.Tilled); this.spawnParticles(tt.x * TS + 8, tt.y * TS + 8, '#7a4f2c', 4); if (s.weather === 'rain' || s.weather === 'storm') m.watered.add(m.i(tt.x, tt.y)); }
+          if (!ob && TILLABLE.has(m.get(tt.x, tt.y))) { m.set(tt.x, tt.y, T.Tilled); this.tutEvent('till'); this.spawnParticles(tt.x * TS + 8, tt.y * TS + 8, '#7a4f2c', 4); if (s.weather === 'rain' || s.weather === 'storm') m.watered.add(m.i(tt.x, tt.y)); }
         }
         return;
       }
@@ -516,7 +532,7 @@ export class Game {
         this.startTool('can'); this.audio.sfx('water');
         for (const tt of this.lineTiles([1, 2, 3, 5][lvl])) {
           if (s.flags.water <= 0) break;
-          if (m.get(tt.x, tt.y) === T.Tilled) { m.watered.add(m.i(tt.x, tt.y)); s.flags.water--; }
+          if (m.get(tt.x, tt.y) === T.Tilled) { m.watered.add(m.i(tt.x, tt.y)); s.flags.water--; this.tutEvent('water'); }
           for (let k = 0; k < 4; k++) this.particles.push({ x: tt.x * TS + 4 + Math.random() * 8, y: tt.y * TS + 2, vx: 0, vy: 20, life: 0.4, max: 0.4, col: '#8ad0ff', size: 1, grav: 80 });
         }
         return;
@@ -525,7 +541,7 @@ export class Game {
         this.startTool('axe');
         if (!o) { this.audio.sfx('swing'); return; }
         if (o.kind === 'tree') {
-          this.audio.sfx('chop'); o.hp! -= 1 + lvl; o.data.shake = 2; setTimeout(() => o.data && (o.data.shake = 0), 200);
+          this.audio.sfx('chop'); this.tutEvent('chop'); o.hp! -= 1 + lvl; o.data.shake = 2; setTimeout(() => o.data && (o.data.shake = 0), 200);
           this.spawnParticles(o.x * TS + 8, o.y * TS - 6, o.data.t === 'palm' ? '#5ac050' : '#4fa84a', 5);
           if (o.hp! <= 0) {
             m.remove(o); this.audio.sfx('break'); this.shake = 0.2;
@@ -536,7 +552,7 @@ export class Game {
           }
         } else if (o.kind === 'stump') {
           if (o.data?.big && lvl < 1) { this.audio.sfx('hit'); this.ui.toast('This stump is too tough! You need a Copper axe or better.'); return; }
-          this.audio.sfx('chop'); o.hp! -= 1 + lvl;
+          this.audio.sfx('chop'); this.tutEvent('chop'); o.hp! -= 1 + lvl;
           if (o.hp! <= 0) { m.remove(o); this.audio.sfx('break'); this.addItem('wood', 2, true); if (o.data?.big) this.addItem('hardwood', 2); else this.floater(o.x * TS + 8, o.y * TS, '+Wood', '#ffe0a0'); }
         } else if (o.kind === 'weed') this.cutWeed(o);
         else if (o.kind === 'furn' || o.kind === 'decor' || o.kind === 'fence') { this.audio.sfx('hit'); this.ui.toast("Let's not chop that. Bertram worked hard on it."); }
@@ -599,7 +615,7 @@ export class Game {
   }
 
   cutWeed(o: Obj) {
-    this.map.remove(o); this.audio.sfx('cut');
+    this.map.remove(o); this.audio.sfx('cut'); this.tutEvent('weed');
     this.spawnParticles(o.x * TS + 8, o.y * TS + 8, '#5aaa40', 5);
     if (Math.random() < 0.6) this.addItem('fiber', 1, true);
     if (this.s.barnLvl > 0 && Math.random() < 0.35) { this.addItem('hay', 1, true); this.floater(o.x * TS + 8, o.y * TS, '+Hay', '#ffe080'); }
@@ -607,7 +623,7 @@ export class Game {
 
   breakRock(o: Obj) {
     const m = this.map; const ore = o.data?.ore;
-    m.remove(o); this.audio.sfx('break');
+    m.remove(o); this.audio.sfx('break'); this.tutEvent('rock');
     const drops: [string, number][] = [];
     if (o.kind === 'boulder') drops.push(['stone', 15]);
     else {
@@ -655,6 +671,7 @@ export class Game {
     if (!cd.seasons.includes(s.season) && !s.creatures.emberbeetle) { this.ui.toast(`${cd.name} won't grow in ${SEASONS[s.season]}.`); return; }
     this.removeItem(id, 1);
     m.add('crop', t.x, t.y, { solid: false, data: { crop: cd.id, grown: 0 } });
+    this.tutEvent('plant');
     const tipKey = `tipThrive_${cd.id}_${s.season}`;
     if (!s.flags[tipKey]) {
       s.flags[tipKey] = true;
@@ -758,13 +775,13 @@ export class Game {
     const say = (t: string | string[]) => this.ui.dialog('', t);
     switch (o.kind) {
       case 'sign': return say(d.text);
-      case 'bed': return this.ui.dialog('', 'Go to bed for the night? (Your game will be saved.)', { choices: [{ label: 'Sleep', fn: () => this.newDay(false) }, { label: 'Not yet' }] });
+      case 'bed': return this.ui.dialog('', 'Go to bed for the night? (Your game will be saved.)', { choices: [{ label: 'Sleep', fn: () => { this.tutEvent('sleep'); this.newDay(false); } }, { label: 'Not yet' }] });
       case 'bin': {
         const h = this.held();
         if (h && ITEMS[h.id].sell > 0 && ITEMS[h.id].cat !== 'tool') {
           const ex = s.bin.find((b) => b.id === h.id); if (ex) ex.n += h.n; else s.bin.push({ ...h });
           this.ui.toast(`Shipped ${h.n} ${itemName(h.id)} (${this.sellPrice(h.id) * h.n}g)`, h.id);
-          s.inv[s.slot] = null; this.ui.renderHotbar(); this.audio.sfx('coin'); return;
+          s.inv[s.slot] = null; this.ui.renderHotbar(); this.audio.sfx('coin'); this.tutEvent('ship'); return;
         }
         const tot = s.bin.reduce((a, b) => a + this.sellPrice(b.id) * b.n, 0);
         return say(`The shipping bin. ${s.bin.length ? `Inside: ${s.bin.map((b) => `${b.n} ${itemName(b.id)}`).join(', ')}, worth ${tot}g.` : "It's empty."} Hold an item and interact to ship it. Everything sells overnight.`);
@@ -868,6 +885,7 @@ export class Game {
 
   openChest(o: Obj) {
     const s = this.s, d = o.data;
+    if (d.id === 'toolbox') return GD.openToolbox(this);
     if (s.flags['opened_' + d.id]) { this.ui.toast("It's empty."); return; }
     s.flags['opened_' + d.id] = true;
     this.audio.sfx('solve');

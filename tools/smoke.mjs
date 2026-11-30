@@ -44,13 +44,20 @@ await shot('01-arrival');
 await wait(4500);
 await shot('02-intro-dialog');
 // skip intro dialog
-for (let i = 0; i < 60; i++) {
-  const st = await run(() => ({ c: !!window.game.cutscene, d: window.game.ui.dialogOpen() }));
-  if (!st.c && !st.d) break;
+for (let i = 0; i < 200; i++) {
+  const st = await run(() => ({ c: !!window.game.cutscene, d: window.game.ui.dialogOpen(), t: window.game.transitioning || !!window.game.s.flags.touring }));
+  if (!st.c && !st.d && !st.t) break;
   if (st.d) await page.keyboard.press('Space');
-  await wait(250);
+  await wait(200);
 }
-console.log('intro done:', await run(() => !window.game.s.flags.intro));
+console.log('intro + tour done:', await run(() => ({ intro: !window.game.s.flags.intro, seeds: window.game.count('turnip_seed'), map: window.game.map.id })));
+// fetch Grandpa's tools from the cabin (decline the tutorial here; smoke-arrival.mjs covers it)
+console.log('toolbox:', await run(() => {
+  const g = window.game; g.enterMap('house', -1, -1, 3);
+  const tb = g.map.objs.find((o) => o.kind === 'chest' && o.data?.id === 'toolbox');
+  g.interactObj(tb); g.ui.dopts.choices[1].fn(); g.ui.dialogEl.classList.add('hidden');
+  return g.s.inv.slice(0, 6).map((x) => x?.id);
+}));
 await wait(300);
 
 const visit = async (id, x, y, name) => {

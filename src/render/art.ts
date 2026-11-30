@@ -4,7 +4,7 @@ import { ITEMS, CROPS, MUSEUM_IDS as MUSEUM_ORDER } from '../data/items';
 import type { Obj } from '../world/map';
 
 export type C = CanvasRenderingContext2D;
-export interface Look { skin: string; hair: string; style: string; shirt: string; pants: string; hat?: string; beard?: string; glasses?: boolean; dress?: boolean; }
+export interface Look { skin: string; hair: string; style: string; shirt: string; pants: string; hat?: string; beard?: string; glasses?: boolean; dress?: boolean; eyes?: string; kid?: boolean; }
 export interface Env { season: number; t: number; s: any; night: boolean; frame: number; }
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -144,6 +144,44 @@ function paintTile(c: C, t: number, v: number, season: number, frame: number) {
   }
 }
 
+/**
+ * Edge pieces drawn on top of a tile where it meets a different material, so ground blends
+ * instead of meeting in hard squares. dir: 0 = top edge, 1 = right, 2 = bottom, 3 = left.
+ *  - 'grass': ragged grass overhanging a path/sand/soil tile
+ *  - 'foam':  surf where water meets land
+ *  - 'shadow': soft shade under a cliff
+ *  - 'wet':   darker damp sand next to water
+ */
+export function fringe(kind: string, dir: number, season: number, v: number, frame = 0) {
+  return cached(`fr_${kind}_${dir}_${season}_${v}_${kind === 'foam' ? frame : 0}`, 16, 16, (c) => {
+    const r = mulberry32(dir * 97 + v * 13 + kind.length * 7 + (kind === 'foam' ? frame * 3 : 0));
+    const put = (along: number, depth: number, w: number, col: string) => {
+      // along: position along the edge, depth: distance in from the edge
+      if (dir === 0) R(c, along, depth, w, 1, col);
+      else if (dir === 2) R(c, along, 15 - depth, w, 1, col);
+      else if (dir === 3) R(c, depth, along, 1, w, col);
+      else R(c, 15 - depth, along, 1, w, col);
+    };
+    if (kind === 'grass') {
+      const g = GR[season];
+      for (let a = 0; a < 16; a++) {
+        const d = 1 + Math.floor(r() * 2.6) + (r() < 0.12 ? 2 : 0);
+        for (let k = 0; k < d; k++) put(a, k, 1, k === d - 1 ? g[3] : k === 0 ? g[0] : r() < 0.5 ? g[1] : g[0]);
+      }
+      if (season !== 3 && r() < 0.35) { const a = 2 + Math.floor(r() * 11); put(a, 3, 1, g[2]); put(a, 4, 1, g[3]); }
+    } else if (kind === 'foam') {
+      for (let a = 0; a < 16; a++) {
+        const d = 1 + Math.round(Math.sin(a * 0.7 + frame * 0.8 + v) * 0.8 + 0.6);
+        for (let k = 0; k < d; k++) put(a, k, 1, k === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(210,240,255,0.55)');
+      }
+    } else if (kind === 'shadow') {
+      for (let k = 0; k < 5; k++) for (let a = 0; a < 16; a++) put(a, k, 1, `rgba(20,10,30,${0.22 - k * 0.045})`);
+    } else if (kind === 'wet') {
+      for (let a = 0; a < 16; a++) { const d = 2 + Math.floor(r() * 2); for (let k = 0; k < d; k++) put(a, k, 1, `rgba(150,110,60,${0.28 - k * 0.07})`); }
+    }
+  });
+}
+
 export function tileCanvas(t: number, v: number, season: number, frame: number) {
   const anim = t === T.Water || t === T.DeepSea || t === T.Shallow || t === T.Waterfall;
   const key = `t${t}_${v}_${season}_${anim ? frame : 0}`;
@@ -157,15 +195,17 @@ const CANOPY: Record<string, (string[] | null)[]> = {
   jungle: [['#1e7a3a', '#2a9a48', '#5ac060'], ['#1e7a3a', '#2a9a48', '#5ac060'], ['#1e7a3a', '#2a9a48', '#5ac060'], ['#1e7a3a', '#2a9a48', '#5ac060']],
 };
 
-function treeSprite(t: string, season: number) {
-  return cached(`tree_${t}_${season}`, 32, 48, (c) => {
+function treeSprite(t: string, season: number, v = 0) {
+  return cached(`tree_${t}_${season}_${v}`, 32, 48, (c) => {
+    const tweak = [0, 0.09, -0.08][v] || 0;
+    const sh = (col: string) => shade(col, tweak);
     if (t === 'palm') {
       for (let i = 0; i < 26; i++) { const xx = 14 + Math.round(Math.sin(i * 0.11) * 3); R(c, xx, 45 - i, 4, 1, i % 3 === 0 ? '#8a6a3a' : '#a8804e'); }
       const tx = 19, ty = 19;
       for (const [ax, ay] of [[-1, -0.2], [1, -0.2], [-0.8, 0.5], [0.8, 0.5], [0, -1], [-0.5, -0.8], [0.5, -0.8]]) {
         for (let k = 0; k < 11; k++) {
           const x = tx + ax * k, y = ty + ay * k + (k * k) / 22;
-          R(c, Math.round(x), Math.round(y), 2, 2, k < 6 ? '#3a9a3a' : '#5ac050');
+          R(c, Math.round(x), Math.round(y), 2, 2, sh(k < 6 ? '#3a9a3a' : '#5ac050'));
         }
       }
       disc(c, 18, 21, 2, '#6a4a2a'); disc(c, 21, 22, 2, '#7a5a30');
@@ -173,7 +213,7 @@ function treeSprite(t: string, season: number) {
     }
     if (t === 'pine') {
       R(c, 14, 38, 4, 8, '#6a4a2a');
-      const col = ['#1e5a3a', '#2a7048', '#3e8a5a'];
+      const col = ['#1e5a3a', '#2a7048', '#3e8a5a'].map(sh);
       for (let layer = 0; layer < 4; layer++) {
         const top = 6 + layer * 8, hgt = 12;
         for (let y = 0; y < hgt; y++) {
@@ -186,7 +226,9 @@ function treeSprite(t: string, season: number) {
     }
     // broadleaf
     R(c, 13, 28, 6, 18, '#7a5230'); R(c, 13, 28, 2, 18, '#5e3e22'); R(c, 11, 44, 10, 2, '#5e3e22');
-    const cols = CANOPY[t]?.[season];
+    R(c, 15, 34, 1, 6, '#8a6238'); R(c, 16, 30, 1, 3, '#5e3e22'); // bark texture
+    const cols0 = CANOPY[t]?.[season];
+    const cols = cols0 ? cols0.map(sh) : null;
     if (!cols) {
       for (const [x, y, w, h] of [[10, 18, 2, 12], [20, 16, 2, 14], [8, 16, 3, 2], [21, 14, 3, 2], [15, 10, 2, 18]]) R(c, x, y, w, h, '#6a4a2a');
       R(c, 8, 15, 4, 1, '#f4f8fc'); R(c, 20, 13, 5, 1, '#f4f8fc'); R(c, 14, 9, 4, 1, '#f4f8fc');
@@ -195,15 +237,22 @@ function treeSprite(t: string, season: number) {
     disc(c, 16, 18, 13, cols[0]); disc(c, 9, 22, 7, cols[0]); disc(c, 23, 22, 7, cols[0]);
     disc(c, 15, 16, 11, cols[1]); disc(c, 9, 20, 5, cols[1]); disc(c, 22, 20, 6, cols[1]);
     disc(c, 11, 11, 4, cols[2]); disc(c, 19, 9, 3, cols[2]); disc(c, 7, 18, 2, cols[2]);
+    const lr = mulberry32(v * 31 + season * 7 + t.length);
+    for (let i = 0; i < 70; i++) {
+      const a = lr() * Math.PI * 2, d = Math.sqrt(lr()) * 12;
+      const px = Math.round(16 + Math.cos(a) * d), py = Math.round(18 + Math.sin(a) * d * 0.95);
+      const k = py < 14 ? 2 : py > 24 ? 0 : 1;
+      R(c, px, py, lr() < 0.5 ? 2 : 1, 1, shade(cols[k], lr() < 0.5 ? -0.12 : 0.1));
+    }
     if (t === 'maple' && season === 0) for (let i = 0; i < 8; i++) R(c, 6 + ((i * 7) % 20), 8 + ((i * 11) % 18), 2, 2, '#fff0f4');
   });
 }
 
-function rockSprite(ore: string | null, big = false) {
+function rockSprite(ore: string | null, big = false, v = 0) {
   const s = big ? 32 : 16;
-  return cached(`rock_${ore}_${big}`, s, s, (c) => {
+  return cached(`rock_${ore}_${big}_${v}`, s, s, (c) => {
     const k = big ? 2 : 1;
-    const base = ore === 'coal' ? '#5a5a5a' : '#9a9a9a';
+    const base = ore === 'coal' ? '#5a5a5a' : ['#9a9a9a', '#a09888', '#8e9298'][v];
     oval(c, 8 * k, 10 * k, 6 * k, 5 * k, shade(base, -0.3));
     oval(c, 8 * k, 9 * k, 6 * k, 5 * k, base);
     oval(c, 7 * k, 8 * k, 4 * k, 3 * k, shade(base, 0.15));
@@ -260,6 +309,7 @@ const STYLES: Record<string, { wall: string; roof: string; trim: string; emblem?
   barn: { wall: '#b03a2e', roof: '#5a2a22', trim: '#f0e8d8', plank: true },
   station: { wall: '#d8c8a8', roof: '#3a6a5a', trim: '#2a4a3a', emblem: 'clock' },
   museum: { wall: '#ece8e0', roof: '#4a5a7a', trim: '#2a3a5a', emblem: 'column' },
+  school: { wall: '#e8c8a0', roof: '#b04a3a', trim: '#5a3a20', emblem: 'book', plank: true },
 };
 
 function emblem(c: C, e: string, x: number, y: number) {
@@ -274,6 +324,7 @@ function emblem(c: C, e: string, x: number, y: number) {
     case 'anchor': R(c, x, y - 3, 1, 6, '#2a3a5a'); R(c, x - 3, y + 2, 7, 1, '#2a3a5a'); R(c, x - 2, y - 3, 5, 1, '#2a3a5a'); break;
     case 'cow': R(c, x - 3, y - 2, 6, 4, '#ffffff'); R(c, x - 2, y - 1, 2, 2, '#2a2a2a'); R(c, x + 3, y - 3, 2, 3, '#d8a080'); break;
     case 'clock': disc(c, x, y, 3, '#ffffff'); R(c, x, y - 2, 1, 3, '#2a2a2a'); R(c, x, y, 2, 1, '#2a2a2a'); break;
+    case 'book': R(c, x - 4, y - 3, 4, 6, '#3a6aaa'); R(c, x, y - 3, 4, 6, '#c04a3a'); R(c, x - 1, y - 3, 2, 6, '#f0e8d0'); break;
     case 'column': R(c, x - 4, y - 3, 9, 1, '#8a8a90'); R(c, x - 3, y - 2, 2, 5, '#a0a0a8'); R(c, x + 2, y - 2, 2, 5, '#a0a0a8'); R(c, x - 4, y + 3, 9, 1, '#8a8a90'); break;
   }
 }
@@ -300,6 +351,10 @@ function buildingSprite(style: string, W: number, H: number, level: number, nigh
       R(c, inset, i + 2, W - inset * 2, 1, col);
     }
     R(c, 0, roofH + 1, W, 2, shade(st.roof, -0.35));
+    // texture: staggered shingle marks on the roof, weathering speckles on the walls
+    const tr = mulberry32(W * 7 + H * 3 + style.length);
+    for (let i = 4; i < roofH; i += 4) { const inset = Math.floor((roofH - i) * 0.32); for (let xx = inset + ((i / 4) % 2) * 3; xx < W - inset - 1; xx += 6) R(c, xx, i + 2, 1, 3, shade(st.roof, -0.15)); }
+    for (let i = 0; i < W * 0.8; i++) { const xx = 4 + Math.floor(tr() * (W - 8)), yy = wallTop + 2 + Math.floor(tr() * (total - wallTop - 5)); R(c, xx, yy, 1 + (tr() < 0.3 ? 1 : 0), 1, shade(st.wall, tr() < 0.5 ? -0.07 : 0.06)); }
     if (style === 'barn') { R(c, W / 2 - 1, 2, 2, roofH, shade(st.roof, -0.25)); }
     // door
     const dw = style === 'barn' ? 20 : 10, dh = style === 'barn' ? 18 : 14;
@@ -395,6 +450,9 @@ export function paintFurn(c: C, id: string, W: number, H: number, ox = 0, oy = 0
     case 'wheel': disc(c, ox + 8, b - 12, 6, '#8a5a30'); disc(c, ox + 8, b - 12, 4, '#e8d7b5'); disc(c, ox + 8, b - 12, 1, '#8a5a30'); break;
     case 'mat': R(c, ox + 2, oy + 4, 12, 8, '#8a6a4a'); R(c, ox + 3, oy + 5, 10, 6, '#a88a5a'); break;
     case 'nestbox': R(c, ox + 1, oy + 2, W - 2, H - 2, '#8a5a30'); R(c, ox + 3, oy + 6, W - 6, 6, '#e8c860'); R(c, ox + 3, oy + 20, W - 6, 6, '#e8c860'); break;
+    case 'chalkboard': R(c, ox + 2, oy + 2, W - 4, 12, '#6a4a2a'); R(c, ox + 3, oy + 3, W - 6, 10, '#2a4a3a'); R(c, ox + 6, oy + 5, 20, 1, '#e8e8e0'); R(c, ox + 6, oy + 8, 28, 1, '#e8e8e0'); R(c, ox + 40, oy + 5, 10, 5, 'rgba(232,232,224,0.7)'); R(c, ox + W - 14, oy + 11, 6, 1, '#ffffff'); break;
+    case 'schooldesk': R(c, ox + 2, b - 12, 12, 4, '#b07a45'); R(c, ox + 2, b - 12, 12, 1, '#c89060'); R(c, ox + 3, b - 8, 2, 8, '#7a5028'); R(c, ox + 11, b - 8, 2, 8, '#7a5028'); R(c, ox + 5, b - 14, 4, 2, '#ffffff'); break;
+    case 'globe': R(c, ox + 7, b - 4, 2, 4, '#6a4a2a'); R(c, ox + 4, b - 1, 8, 1, '#6a4a2a'); disc(c, ox + 8, b - 10, 5, '#3a7ac0'); R(c, ox + 5, b - 13, 3, 3, '#5aa040'); R(c, ox + 9, b - 9, 3, 2, '#5aa040'); break;
     case 'easter_basket': oval(c, ox + 8, b - 5, 6, 4, '#c09050'); R(c, ox + 2, b - 9, 12, 2, '#a07030'); c.strokeStyle = '#a07030'; c.beginPath(); c.arc(ox + 8, b - 9, 5, Math.PI, 0); c.stroke(); for (const [x, col] of [[5, '#ff9ad0'], [8, '#9ad0ff'], [11, '#ffe060']] as [number, string][]) oval(c, ox + x, b - 10, 2, 2, col); break;
     case 'firefly_jar': R(c, ox + 4, b - 14, 8, 13, 'rgba(200,232,240,0.7)'); R(c, ox + 4, b - 16, 8, 2, '#8a5a30'); for (const [x, y] of [[6, 10], [9, 6], [7, 4], [10, 11]]) R(c, ox + x, b - y, 1, 1, '#e8ff7a'); break;
     case 'trophy': R(c, ox + 4, b - 18, 8, 7, '#ffd23a'); R(c, ox + 2, b - 17, 2, 4, '#ffd23a'); R(c, ox + 12, b - 17, 2, 4, '#ffd23a'); R(c, ox + 7, b - 11, 2, 5, '#d0a020'); R(c, ox + 4, b - 6, 8, 3, '#6a4a2a'); R(c, ox + 5, b - 17, 2, 3, '#fff0a0'); break;
@@ -472,9 +530,13 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
   const d = o.data || {};
   const shake = d.shake ? Math.sin(env.t * 60) * d.shake : 0;
   switch (o.kind) {
-    case 'tree': c.drawImage(treeSprite(d.t || 'oak', d.t === 'palm' || d.t === 'jungle' || d.t === 'pine' ? env.season : env.season), Math.round(x - 8 + shake), y - 32); break;
+    case 'tree': {
+      oval(c, x + 8, y + 13, 9, 3, 'rgba(10,30,10,0.22)');
+      c.drawImage(treeSprite(d.t || 'oak', env.season, (o.x * 7 + o.y * 13) % 3), Math.round(x - 8 + shake), y - 32);
+      break;
+    }
     case 'stump': oval(c, x + 8, y + 11, 6, 4, '#5e3e22'); R(c, x + 2, y + 6, 12, 6, '#7a5230'); oval(c, x + 8, y + 6, 6, 3, '#c09060'); oval(c, x + 8, y + 6, 3, 1, '#a07040'); break;
-    case 'rock': c.drawImage(rockSprite(d.ore), Math.round(x + shake), y); break;
+    case 'rock': oval(c, x + 8, y + 14, 6, 2, 'rgba(0,0,0,0.18)'); c.drawImage(rockSprite(d.ore, false, (o.x + o.y * 3) % 3), Math.round(x + shake), y); break;
     case 'boulder': c.drawImage(rockSprite(null, true), Math.round(x + shake), y); break;
     case 'standing_stone': R(c, x + 4, y - 14, 8, 28, '#8a8a90'); R(c, x + 4, y - 14, 3, 28, '#a0a0a8'); R(c, x + 3, y + 12, 10, 3, '#6a6a70'); break;
     case 'weed': {
@@ -506,6 +568,7 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
       if (d.style === 'fishpond') { c.drawImage(pondSprite(env.s.pondLvl, env.s.pondLvl ? env.frame : 0), x, y); break; }
       let lvl = 1;
       if (d.farmB === 'house') lvl = env.s.houseLvl; else if (d.farmB === 'coop') lvl = env.s.coopLvl; else if (d.farmB === 'barn') lvl = env.s.barnLvl;
+      c.fillStyle = 'rgba(10,20,10,0.2)'; c.fillRect(x + 6, y + o.h * 16 - 2, o.w * 16 - 2, 4); c.fillRect(x + o.w * 16 - 2, y + 6, 4, o.h * 16 - 6);
       c.drawImage(buildingSprite(d.style, o.w * 16, o.h * 16, lvl, env.night), x, y - 24);
       break;
     }
@@ -607,45 +670,118 @@ function runeSymbol(c: C, sym: string, x: number, y: number, col: string) {
 }
 
 // ======================= CHARACTERS =======================
+/** Used for blinking: characters blink every few seconds, staggered by their colours. */
+const blinkSeed = (L: Look) => (L.shirt.charCodeAt(2) * 7 + L.hair.charCodeAt(3) * 3) % 50;
+
 export function drawChar(c: C, L: Look, fx: number, fy: number, dir: number, frame: number, swing = 0) {
   const x = Math.round(fx) - 8, y = Math.round(fy) - 24;
-  oval(c, x + 8, y + 23, 5, 1, 'rgba(0,0,0,0.25)');
+  const kid = !!L.kid;
+  const K = kid ? 5 : 0; // children are shorter: everything above the legs shifts down
+  oval(c, x + 8, y + 23, kid ? 4 : 5, 1, 'rgba(0,0,0,0.25)');
   const step = frame % 4;
   const lA = step === 1 ? -1 : 0, lB = step === 3 ? -1 : 0;
   const bob = step % 2 === 1 ? -1 : 0;
   const side = dir === 1 || dir === 2;
-  const skin = L.skin, hair = L.hair;
-  // legs
-  if (L.dress) { /* dress covers legs partially */ }
-  if (side) { R(c, x + 6, y + 18 + lA, 2, 5 - lA, L.pants); R(c, x + 8, y + 18 + lB, 2, 5 - lB, shade(L.pants, -0.15)); R(c, x + (dir === 1 ? 5 : 7), y + 22, 4, 1, '#3a2a20'); }
-  else { R(c, x + 5, y + 18 + lA, 2, 5 - lA, L.pants); R(c, x + 9, y + 18 + lB, 2, 5 - lB, L.pants); R(c, x + 5, y + 22, 2, 1, '#3a2a20'); R(c, x + 9, y + 22, 2, 1, '#3a2a20'); }
-  // body
-  if (L.dress) { R(c, x + 4, y + 11 + bob, 8, 5, L.shirt); R(c, x + 3, y + 16 + bob, 10, 4, L.shirt); R(c, x + 3, y + 19 + bob, 10, 1, shade(L.shirt, -0.2)); }
-  else { R(c, x + 4, y + 11 + bob, 8, 8, L.shirt); R(c, x + 4, y + 17 + bob, 8, 2, shade(L.shirt, -0.2)); }
-  // arms
-  const sw = swing ? Math.round(Math.sin(swing * Math.PI) * 3) : 0;
-  if (side) { const ax = dir === 1 ? x + 5 - sw : x + 9 + sw; R(c, ax, y + 12 + bob, 2, 5, shade(L.shirt, -0.1)); R(c, ax, y + 17 + bob, 2, 1, skin); }
-  else { R(c, x + 3, y + 12 + bob, 1, 5, shade(L.shirt, -0.1)); R(c, x + 12, y + 12 + bob, 1, 5, shade(L.shirt, -0.1)); R(c, x + 3, y + 17 + bob, 1, 1, skin); R(c, x + 12, y + 17 + bob, 1, 1, skin); }
-  // head
-  const hy = y + 3 + bob;
-  R(c, x + 4, hy, 8, 8, skin); R(c, x + 4, hy + 7, 8, 1, shade(skin, -0.1));
-  if (dir === 0) { R(c, x + 6, hy + 4, 1, 2, '#2a2a3a'); R(c, x + 9, hy + 4, 1, 2, '#2a2a3a'); R(c, x + 5, hy + 6, 1, 1, shade(skin, -0.15)); R(c, x + 10, hy + 6, 1, 1, shade(skin, -0.15)); }
-  else if (dir === 1) R(c, x + 5, hy + 4, 1, 2, '#2a2a3a');
-  else if (dir === 2) R(c, x + 10, hy + 4, 1, 2, '#2a2a3a');
-  if (L.glasses && dir !== 3) { if (dir === 0) { R(c, x + 5, hy + 4, 3, 1, '#2a2a3a'); R(c, x + 8, hy + 4, 3, 1, '#2a2a3a'); } else R(c, dir === 1 ? x + 4 : x + 9, hy + 4, 3, 1, '#2a2a3a'); }
-  if (L.beard && dir !== 3) { R(c, x + 4, hy + 6, 8, 3, L.beard); if (dir === 0) R(c, x + 6, hy + 6, 4, 1, shade(skin, -0.2)); }
-  // hair
-  const hs = L.style;
-  if (hs !== 'bald') {
-    R(c, x + 4, hy - 1, 8, 3, hair);
-    if (dir === 3) R(c, x + 4, hy, 8, 7, hair);
-    if (side) R(c, dir === 1 ? x + 8 : x + 4, hy, 4, 5, hair);
-    else if (dir === 0) { R(c, x + 4, hy + 1, 1, 3, hair); R(c, x + 11, hy + 1, 1, 3, hair); }
-    if (hs === 'long') { R(c, x + 3, hy + 1, 2, 9, hair); R(c, x + 11, hy + 1, 2, 9, hair); if (dir === 3) R(c, x + 4, hy + 6, 8, 4, hair); }
-    if (hs === 'bun') { disc(c, x + 8, hy - 2, 2, hair); }
-    if (hs === 'pony') { if (dir !== 0) R(c, dir === 1 ? x + 11 : dir === 2 ? x + 3 : x + 7, hy + 1, 2, 7, hair); else R(c, x + 11, hy + 2, 2, 4, hair); }
-    if (hs === 'spiky') { for (let i = 0; i < 4; i++) R(c, x + 4 + i * 2, hy - 2, 1, 1, hair); }
+  const skin = L.skin, hair = L.hair, skinD = shade(skin, -0.14), skinL = shade(skin, 0.12);
+  const shirt = L.shirt, shirtD = shade(shirt, -0.22), shirtL = shade(shirt, 0.18);
+  const pants = L.pants, pantsD = shade(pants, -0.25);
+  const shoe = '#3a2a20', eye = L.eyes || '#2a1e18';
+  const legTop = kid ? 20 : 18, legLen = kid ? 3 : 5;
+  // ---- legs & shoes ----
+  if (side) {
+    R(c, x + 6, y + legTop + lA, 2, legLen - lA, pants); R(c, x + 8, y + legTop + lB, 2, legLen - lB, pantsD);
+    const toe = dir === 1 ? -1 : 1;
+    R(c, x + 6 + (toe < 0 ? -1 : 0), y + 22, 3, 1, shoe); R(c, x + 8 + (toe < 0 ? -1 : 0), y + 22, 3, 1, shade(shoe, 0.15));
+  } else {
+    R(c, x + 5, y + legTop + lA, 2, legLen - lA, pants); R(c, x + 9, y + legTop + lB, 2, legLen - lB, pants);
+    R(c, x + 6, y + legTop + lA, 1, legLen - lA, pantsD); R(c, x + 10, y + legTop + lB, 1, legLen - lB, pantsD);
+    R(c, x + 5, y + 22, 2, 1, shoe); R(c, x + 9, y + 22, 2, 1, shoe);
   }
+  // ---- torso ----
+  const ty = y + 11 + bob + K, th = kid ? 6 : 8;
+  if (L.dress) {
+    R(c, x + 4, ty, 8, th - 3, shirt);
+    R(c, x + 3, ty + th - 3, 10, kid ? 3 : 4, shirt);
+    R(c, x + 3, ty + th + (kid ? 0 : 1), 10, 1, shirtD);
+    R(c, x + 11, ty, 1, th, shirtD); R(c, x + 4, ty, 1, th - 2, shirtL);
+    R(c, x + 4, ty + th - 4, 8, 1, shirtD); // waist seam
+  } else {
+    R(c, x + 4, ty, 8, th, shirt);
+    R(c, x + 4, ty, 1, th, shirtL); R(c, x + 11, ty, 1, th, shirtD);
+    R(c, x + 4, ty + th - 1, 8, 1, shirtD);
+    // belt with buckle
+    R(c, x + 4, ty + th - 1, 8, 1, '#4a3020'); if (dir === 0) R(c, x + 7, ty + th - 1, 2, 1, '#d0a040');
+  }
+  if (dir === 0) { R(c, x + 6, ty, 4, 1, shirtL); R(c, x + 7, ty, 2, 1, skin); } // collar & neckline
+  if (dir === 3) R(c, x + 5, ty, 6, 1, shirtD);
+  // ---- arms ----
+  const sw = swing ? Math.round(Math.sin(swing * Math.PI) * 3) : 0;
+  const armSwing = side ? 0 : step === 1 ? 1 : step === 3 ? -1 : 0;
+  const al = kid ? 4 : 5;
+  if (side) {
+    const ax = dir === 1 ? x + 5 - sw : x + 9 + sw;
+    R(c, ax, ty + 1, 2, al, shade(shirt, -0.1)); R(c, ax, ty + 1, 2, 1, shirtL); R(c, ax, ty + 1 + al, 2, 1, skin);
+  } else {
+    R(c, x + 2, ty + 1 + armSwing, 2, al, shirt); R(c, x + 2, ty + 1 + armSwing, 1, al, shirtL);
+    R(c, x + 12, ty + 1 - armSwing, 2, al, shirtD);
+    R(c, x + 2, ty + 1 + al + armSwing, 2, 1, skin); R(c, x + 12, ty + 1 + al - armSwing, 2, 1, skinD);
+  }
+  // ---- head ----
+  const hy = y + 3 + bob + K;
+  R(c, x + 5, hy, 6, 8, skin); R(c, x + 4, hy + 1, 8, 6, skin);           // rounded head
+  R(c, x + 11, hy + 1, 1, 6, skinD); R(c, x + 5, hy + 7, 6, 1, skinD);    // shading on the right & chin
+  R(c, x + 5, hy + 1, 1, 2, skinL);                                       // cheek highlight
+  const blink = Math.floor(performance.now() / 100 + blinkSeed(L)) % 50 === 0;
+  const browC = shade(hair, -0.25);
+  if (dir === 0) {
+    R(c, x + 3, hy + 3, 1, 2, skinD); R(c, x + 12, hy + 3, 1, 2, skinD); // ears
+    if (blink) { R(c, x + 5, hy + 4, 2, 1, skinD); R(c, x + 9, hy + 4, 2, 1, skinD); }
+    else {
+      R(c, x + 5, hy + 3, 2, 2, '#ffffff'); R(c, x + 9, hy + 3, 2, 2, '#ffffff');
+      R(c, x + 6, hy + 3, 1, 2, eye); R(c, x + 9, hy + 3, 1, 2, eye);
+    }
+    R(c, x + 5, hy + 2, 2, 1, browC); R(c, x + 9, hy + 2, 2, 1, browC);   // eyebrows
+    R(c, x + 7, hy + 5, 2, 1, skinD);                                      // nose
+    R(c, x + 7, hy + 6, 2, 1, '#b8605a');                                  // mouth
+    c.fillStyle = 'rgba(240,120,120,0.35)'; c.fillRect(x + 4, hy + 5, 1, 1); c.fillRect(x + 11, hy + 5, 1, 1);
+  } else if (side) {
+    const f = dir === 1; // facing left
+    const ex = f ? x + 4 : x + 10;
+    R(c, f ? x + 9 : x + 6, hy + 3, 1, 2, skinD);                          // ear
+    if (blink) R(c, ex, hy + 4, 2, 1, skinD);
+    else { R(c, ex, hy + 3, 2, 2, '#ffffff'); R(c, f ? ex : ex + 1, hy + 3, 1, 2, eye); }
+    R(c, ex, hy + 2, 2, 1, browC);
+    R(c, f ? x + 3 : x + 12, hy + 4, 1, 2, skin);                          // nose tip
+    R(c, f ? x + 4 : x + 10, hy + 6, 2, 1, '#b8605a');
+  }
+  // glasses: two framed lenses with a bridge (never a single bar)
+  if (L.glasses && dir !== 3) {
+    const fr = '#2a2a3a', lens = 'rgba(200,230,255,0.45)';
+    const box = (bx: number) => { R(c, bx, hy + 2, 4, 1, fr); R(c, bx, hy + 5, 4, 1, fr); R(c, bx, hy + 2, 1, 4, fr); R(c, bx + 3, hy + 2, 1, 4, fr); c.fillStyle = lens; c.fillRect(bx + 1, hy + 3, 2, 2); };
+    if (dir === 0) { box(x + 4); box(x + 8); R(c, x + 3, hy + 3, 1, 1, fr); R(c, x + 12, hy + 3, 1, 1, fr); }
+    else { const bx = dir === 1 ? x + 3 : x + 9; box(bx); R(c, dir === 1 ? x + 7 : x + 7, hy + 3, 2, 1, fr); }
+  }
+  if (L.beard && dir !== 3) {
+    const b = L.beard, bd = shade(b, -0.2);
+    if (dir === 0) { R(c, x + 4, hy + 5, 1, 3, b); R(c, x + 11, hy + 5, 1, 3, b); R(c, x + 5, hy + 6, 6, 3, b); R(c, x + 6, hy + 5, 4, 1, b); R(c, x + 7, hy + 6, 2, 1, '#8a4a40'); R(c, x + 5, hy + 8, 6, 1, bd); }
+    else { const bx = dir === 1 ? x + 4 : x + 7; R(c, bx, hy + 5, 5, 3, b); R(c, bx, hy + 8, 5, 1, bd); }
+  }
+  // ---- hair ----
+  const hs = L.style, hairL = shade(hair, 0.22), hairD = shade(hair, -0.2);
+  if (hs !== 'bald') {
+    R(c, x + 4, hy - 1, 8, 3, hair); R(c, x + 5, hy - 2, 6, 1, hair);
+    R(c, x + 5, hy - 1, 3, 1, hairL);                                       // shine
+    if (dir === 3) { R(c, x + 4, hy, 8, 7, hair); R(c, x + 5, hy + 1, 1, 5, hairL); R(c, x + 10, hy + 1, 1, 6, hairD); }
+    if (side) { R(c, dir === 1 ? x + 8 : x + 4, hy, 4, 5, hair); R(c, dir === 1 ? x + 11 : x + 4, hy + 1, 1, 4, hairD); }
+    else if (dir === 0) { R(c, x + 4, hy + 1, 1, 3, hair); R(c, x + 11, hy + 1, 1, 3, hairD); R(c, x + 6, hy + 1, 2, 1, hair); }
+    if (hs === 'long') { R(c, x + 3, hy + 1, 2, 9, hair); R(c, x + 11, hy + 1, 2, 9, hairD); if (dir === 3) R(c, x + 4, hy + 6, 8, 4, hair); }
+    if (hs === 'bun') { disc(c, x + 8, hy - 3, 2, hair); R(c, x + 7, hy - 4, 1, 1, hairL); }
+    if (hs === 'pony') { if (dir !== 0) R(c, dir === 1 ? x + 11 : dir === 2 ? x + 3 : x + 7, hy + 1, 2, 7, hair); else R(c, x + 11, hy + 2, 2, 4, hairD); }
+    if (hs === 'spiky') { for (let i = 0; i < 4; i++) R(c, x + 4 + i * 2, hy - 3, 1, 2, i % 2 ? hairL : hair); }
+    if (hs === 'curly') { for (const [dx, dy] of [[3, 0], [12, 0], [3, 3], [12, 3], [5, -3], [8, -3], [10, -2]]) disc(c, x + dx, hy + dy, 1, hair); R(c, x + 6, hy - 2, 2, 1, hairL); }
+    if (hs === 'braids') { R(c, x + 3, hy + 2, 2, 8, hair); R(c, x + 11, hy + 2, 2, 8, hairD); for (let i = 0; i < 4; i++) { R(c, x + 3, hy + 3 + i * 2, 2, 1, hairD); R(c, x + 11, hy + 3 + i * 2, 2, 1, shade(hair, -0.35)); } }
+    if (hs === 'mohawk') { R(c, x + 4, hy - 1, 8, 2, skin); R(c, x + 7, hy - 4, 2, 4, hair); R(c, x + 7, hy - 4, 1, 3, hairL); }
+  } else if (dir !== 3) R(c, x + 6, hy, 2, 1, skinL); // bald shine
   // hats
   switch (L.hat) {
     case 'top': R(c, x + 3, hy - 1, 10, 1, '#2a2a2a'); R(c, x + 5, hy - 7, 6, 6, '#2a2a2a'); R(c, x + 5, hy - 3, 6, 1, '#8a3a6a'); break;
@@ -901,15 +1037,103 @@ export function itemIconURL(id: string, lvl = 0) {
   return u;
 }
 
+/** A detailed 32x32 head-and-shoulders portrait for dialogue boxes and the relationships list. */
+export function drawPortrait(c: C, L: Look) {
+  const skin = L.skin, skinD = shade(skin, -0.15), skinL = shade(skin, 0.12);
+  const hair = L.hair, hairD = shade(hair, -0.22), hairL = shade(hair, 0.22);
+  const eye = L.eyes || '#3a2a1a';
+  const kid = !!L.kid; const ky = kid ? 2 : 0;
+  // back hair (behind head)
+  if (L.style === 'long') { R(c, 6, 8 + ky, 20, 20, hair); R(c, 6, 8 + ky, 2, 20, hairD); R(c, 24, 8 + ky, 2, 20, hairD); }
+  if (L.style === 'braids') { R(c, 5, 14 + ky, 4, 14, hair); R(c, 23, 14 + ky, 4, 14, hair); for (let i = 0; i < 5; i++) { R(c, 5, 15 + ky + i * 3, 4, 1, hairD); R(c, 23, 15 + ky + i * 3, 4, 1, hairD); } }
+  if (L.style === 'pony') { R(c, 24, 9 + ky, 4, 14, hair); R(c, 26, 10 + ky, 2, 12, hairD); }
+  if (L.style === 'bun') { disc(c, 16, 3 + ky, 4, hair); R(c, 14, 1 + ky, 3, 1, hairL); }
+  // shoulders & clothing
+  const sh = L.shirt;
+  oval(c, 16, 31, 13, 6, sh); R(c, 3, 28, 26, 4, sh);
+  R(c, 3, 28, 3, 4, shade(sh, 0.15)); R(c, 26, 28, 3, 4, shade(sh, -0.2));
+  R(c, 13, 24 + ky, 6, 5, skinD);                       // neck
+  if (L.dress) { R(c, 11, 26, 10, 2, skin); R(c, 10, 27, 12, 1, shade(sh, 0.25)); }
+  else { R(c, 12, 26, 3, 3, shade(sh, 0.25)); R(c, 17, 26, 3, 3, shade(sh, 0.25)); R(c, 15, 26, 2, 4, skinD); } // collar
+  // head
+  oval(c, 16, 15 + ky, 8, 10, skin);
+  oval(c, 19, 16 + ky, 5, 8, skin);
+  for (let y = 7; y < 24; y++) R(c, 22 + Math.round(Math.abs(y - 15) * 0.18), y + ky, 2, 1, skinD); // right-side shading
+  R(c, 10, 11 + ky, 2, 3, skinL);                         // cheek light
+  R(c, 6, 14 + ky, 2, 4, skinD); R(c, 24, 14 + ky, 2, 4, skinD); // ears
+  R(c, 6, 15 + ky, 1, 2, shade(skin, -0.3));
+  // eyes (whites, iris, pupil, sparkle)
+  const ew = kid ? 4 : 4, eh = kid ? 4 : 3;
+  for (const ex of [10, 18]) {
+    R(c, ex, 14 + ky, ew, eh, '#ffffff');
+    R(c, ex + 1, 14 + ky, 2, eh, eye); R(c, ex + 1, 15 + ky, 2, 1, shade(eye, -0.4));
+    R(c, ex + 1, 14 + ky, 1, 1, '#ffffff');
+    R(c, ex, 13 + ky, ew, 1, shade(skin, -0.3));           // upper lid line
+  }
+  // eyebrows
+  const brow = L.style === 'bald' ? shade(skin, -0.35) : hairD;
+  R(c, 9, 11 + ky, 5, 1, brow); R(c, 18, 11 + ky, 5, 1, brow); R(c, 9, 12 + ky, 1, 1, brow); R(c, 22, 12 + ky, 1, 1, brow);
+  // nose, mouth, blush
+  R(c, 15, 16 + ky, 2, 3, skinD); R(c, 15, 16 + ky, 1, 2, skinL); R(c, 14, 19 + ky, 4, 1, shade(skin, -0.22));
+  R(c, 13, 21 + ky, 6, 1, '#a8504a'); R(c, 12, 20 + ky, 1, 1, '#a8504a'); R(c, 19, 20 + ky, 1, 1, '#a8504a'); R(c, 14, 22 + ky, 4, 1, shade(skin, -0.08));
+  c.fillStyle = 'rgba(240,110,110,0.35)'; c.fillRect(8, 18 + ky, 3, 2); c.fillRect(21, 18 + ky, 3, 2);
+  // beard
+  if (L.beard) {
+    const b = L.beard, bd = shade(b, -0.22);
+    R(c, 8, 17 + ky, 2, 6, b); R(c, 22, 17 + ky, 2, 6, b); R(c, 9, 21 + ky, 14, 4, b); R(c, 11, 24 + ky, 10, 2, b); R(c, 13, 26 + ky, 6, 1, bd);
+    R(c, 12, 19 + ky, 8, 2, b); R(c, 12, 20 + ky, 8, 1, bd); R(c, 13, 22 + ky, 6, 1, '#7a3a34');
+  }
+  // glasses: two round-cornered frames, bridge, arms
+  if (L.glasses) {
+    const fr = '#2a2a3a';
+    for (const gx of [8, 17]) {
+      c.fillStyle = 'rgba(200,230,255,0.35)'; c.fillRect(gx + 1, 13 + ky, 6, 4);
+      R(c, gx + 1, 12 + ky, 6, 1, fr); R(c, gx + 1, 17 + ky, 6, 1, fr); R(c, gx, 13 + ky, 1, 4, fr); R(c, gx + 7, 13 + ky, 1, 4, fr);
+      R(c, gx + 5, 13 + ky, 1, 1, 'rgba(255,255,255,0.8)');
+    }
+    R(c, 15, 14 + ky, 2, 1, fr); R(c, 6, 14 + ky, 2, 1, fr); R(c, 24, 14 + ky, 2, 1, fr);
+  }
+  // front hair
+  if (L.style !== 'bald') {
+    const top = (L.style === 'mohawk') ? null : true;
+    if (top) {
+      oval(c, 16, 8 + ky, 9, 5, hair); R(c, 7, 8 + ky, 18, 3, hair);
+      R(c, 10, 4 + ky, 6, 1, hairL); R(c, 9, 5 + ky, 3, 2, hairL);
+      R(c, 7, 9 + ky, 2, 6, hair); R(c, 23, 9 + ky, 2, 6, hairD);
+    }
+    switch (L.style) {
+      case 'short': R(c, 11, 10 + ky, 6, 2, hair); R(c, 18, 10 + ky, 3, 1, hair); break;
+      case 'long': R(c, 7, 9 + ky, 3, 14, hair); R(c, 22, 9 + ky, 3, 14, hairD); R(c, 10, 10 + ky, 5, 2, hair); break;
+      case 'bun': case 'pony': R(c, 9, 10 + ky, 14, 1, hair); R(c, 12, 11 + ky, 4, 1, hair); break;
+      case 'spiky': for (let i = 0; i < 6; i++) { R(c, 7 + i * 3, 1 + ky + (i % 2) * 2, 2, 5, i % 2 ? hairL : hair); } R(c, 9, 10 + ky, 3, 2, hair); R(c, 15, 10 + ky, 3, 2, hair); R(c, 20, 10 + ky, 3, 2, hair); break;
+      case 'curly': for (const [px, py] of [[7, 6], [10, 3], [14, 2], [18, 2], [22, 4], [24, 8], [7, 10], [24, 12], [11, 9], [16, 9], [20, 9]]) { disc(c, px, py + ky, 2, hair); R(c, px - 1, py - 1 + ky, 1, 1, hairL); } break;
+      case 'braids': R(c, 8, 10 + ky, 16, 1, hair); R(c, 15, 4 + ky, 1, 7, hairD); break;
+      case 'mohawk': R(c, 13, 0 + ky, 6, 11, hair); R(c, 14, 0 + ky, 2, 10, hairL); R(c, 7, 9 + ky, 2, 4, hairD); R(c, 23, 9 + ky, 2, 4, hairD); break;
+    }
+  } else { R(c, 12, 6 + ky, 4, 2, skinL); }
+  // hats
+  switch (L.hat) {
+    case 'top': R(c, 5, 6 + ky, 22, 2, '#2a2a2a'); R(c, 9, -2 + ky, 14, 8, '#2a2a2a'); R(c, 9, 4 + ky, 14, 2, '#8a3a6a'); R(c, 10, -1 + ky, 2, 5, '#4a4a4a'); break;
+    case 'straw': R(c, 2, 7 + ky, 28, 2, '#e8c860'); R(c, 8, 1 + ky, 16, 6, '#e8c860'); R(c, 8, 5 + ky, 16, 2, '#c04a3a'); for (let i = 0; i < 5; i++) R(c, 9 + i * 3, 2 + ky, 1, 3, '#d0a840'); break;
+    case 'captain': R(c, 6, 6 + ky, 20, 3, '#2a3a5a'); R(c, 7, 1 + ky, 18, 5, '#f0f0f0'); R(c, 14, 3 + ky, 4, 2, '#ffd23a'); R(c, 6, 9 + ky, 20, 1, '#1a2a4a'); break;
+    case 'miner': R(c, 6, 3 + ky, 20, 6, '#e8c040'); R(c, 4, 8 + ky, 24, 2, '#d0a830'); disc(c, 16, 5 + ky, 2, '#fff8c0'); break;
+    case 'bandana': R(c, 7, 6 + ky, 18, 4, '#e04a4a'); for (let i = 0; i < 4; i++) R(c, 9 + i * 4, 7 + ky, 1, 1, '#ffffff'); R(c, 24, 9 + ky, 3, 4, '#e04a4a'); break;
+    case 'cap': R(c, 7, 3 + ky, 18, 6, '#3a7a5a'); R(c, 5, 8 + ky, 16, 2, '#2a5a4a'); R(c, 15, 3 + ky, 2, 1, '#5a9a7a'); break;
+    case 'beanie': R(c, 7, 2 + ky, 18, 8, '#c04a5a'); R(c, 6, 8 + ky, 20, 2, '#e8e0d0'); disc(c, 16, 1 + ky, 2, '#e8e0d0'); for (let i = 0; i < 5; i++) R(c, 9 + i * 3, 3 + ky, 1, 5, '#a03a4a'); break;
+    case 'flower': disc(c, 9, 7 + ky, 3, '#ff8ab0'); disc(c, 9, 7 + ky, 1, '#ffe060'); R(c, 11, 9 + ky, 2, 1, '#3a9a4a'); break;
+  }
+}
+
 export function portraitURL(L: Look, key: string) {
-  const k = 'portrait_' + key;
+  const k = 'portrait_' + key + JSON.stringify(L);
   let u = urlCache.get(k);
   if (!u) {
-    const small = mk(16, 24); const sc = small.getContext('2d')!;
-    drawChar(sc, L, 8, 24, 0, 0);
+    const small = mk(32, 32); const sc = small.getContext('2d')!;
+    drawPortrait(sc, L);
     const big = mk(96, 96); const c = big.getContext('2d')!; c.imageSmoothingEnabled = false;
-    c.fillStyle = '#e9cf9c'; c.fillRect(0, 0, 96, 96);
-    c.drawImage(small, 1, 0, 14, 14, 6, 6, 84, 84);
+    const g = c.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, '#f4dfae'); g.addColorStop(1, '#e2c48a');
+    c.fillStyle = g; c.fillRect(0, 0, 96, 96);
+    c.drawImage(small, 0, 0, 96, 96);
     u = big.toDataURL(); urlCache.set(k, u);
   }
   return u;

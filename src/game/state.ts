@@ -38,6 +38,9 @@ export interface SaveState {
 export function migrate(s: SaveState) {
   s.recipes = s.recipes || ['fried_egg', 'baked_potato', 'salad'];
   s.museum = s.museum || [];
+  for (const n of NPCS) if (!s.rel[n.id]) s.rel[n.id] = { pts: 0, talked: false, gifts: 0, giftToday: false, dating: false, married: false, events: [], met: false };
+  if (s.flags.gotTools === undefined) s.flags.gotTools = s.inv.some((st) => st?.id === 'hoe');
+  if (s.flags.tut === undefined) s.flags.tut = -1;
   return s;
 }
 
@@ -52,10 +55,9 @@ export const PLAYER_LOOKS: Look[] = [
 export function newState(name: string, farm: string, look: Look): SaveState {
   const rel: Record<string, RelState> = {};
   for (const n of NPCS) rel[n.id] = { pts: 0, talked: false, gifts: 0, giftToday: false, dating: false, married: false, events: [], met: false };
+  // You arrive with just a snack: the Mayor gives you seeds, and Grandpa's tools wait in the cabin.
   const inv: (Stack | null)[] = new Array(36).fill(null);
-  ['hoe', 'can', 'axe', 'pick', 'scythe'].forEach((id, i) => (inv[i] = { id, n: 1 }));
-  inv[5] = { id: 'turnip_seed', n: 15 };
-  inv[6] = { id: 'bread', n: 3 };
+  inv[11] = { id: 'bread', n: 3 };
   return {
     v: 1, name: name || 'Farmer', farm: farm || 'Sunny Acre', look,
     day: 1, season: 0, year: 1, time: 600,
@@ -63,7 +65,7 @@ export function newState(name: string, farm: string, look: Look): SaveState {
     inv, slot: 0, invSize: 24,
     tools: { hoe: 0, can: 0, axe: 0, pick: 0, scythe: 0, rod: 0, sword: 0, pail: 0, shears: 0 },
     map: 'station', x: 17, y: 5, dir: 0,
-    rel, flags: { intro: true },
+    rel, flags: { intro: true, gotTools: false, tut: -1 },
     houseLvl: 0, coopLvl: 0, barnLvl: 0, pondLvl: 0,
     animals: [], nextAnimalId: 1, pet: null,
     pond: { fish: null, count: 0, roe: 0 },

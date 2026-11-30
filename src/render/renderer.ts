@@ -1,10 +1,23 @@
 import type { Game } from '../game/game';
-import { tileCanvas, drawObj, objSortY, drawChar, drawHeldTool, drawAnimal, drawCreature, drawEnemy, drawBoat, Env, R, oval, disc } from './art';
+import { tileCanvas, fringe, drawObj, objSortY, drawChar, drawHeldTool, drawAnimal, drawCreature, drawEnemy, drawBoat, Env, R, oval, disc } from './art';
 import { hash2 } from '../core/rng';
 import { T } from '../world/tiles';
 import { ITEMS } from '../data/items';
 
 export const TS = 16;
+const EDGE_DX = [0, 1, 0, -1], EDGE_DY = [-1, 0, 1, 0];
+/** Broad material class of a tile, used to decide how neighbouring tiles blend. */
+function groundClass(t: number): string {
+  switch (t) {
+    case T.Grass: case T.Grass2: case T.Flower: case T.DarkGrass: return 'G';
+    case T.Path: case T.Cobble: case T.Platform: return 'P';
+    case T.Sand: return 'S';
+    case T.Tilled: return 'T';
+    case T.Water: case T.Shallow: case T.DeepSea: return 'W';
+    case T.Cliff: case T.HiddenCliff: return 'C';
+    default: return 'X';
+  }
+}
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
@@ -72,8 +85,28 @@ export class Renderer {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const t = m.tiles[y * m.w + x];
       const v = Math.floor(hash2(x, y) * 4);
-      c.drawImage(tileCanvas(t, v, season, frame), x * TS + ox, y * TS + oy);
-      if (t === T.Tilled && m.watered.has(y * m.w + x)) { c.fillStyle = 'rgba(40,20,10,0.35)'; c.fillRect(x * TS + ox, y * TS + oy, TS, TS); }
+      const px = x * TS + ox, py = y * TS + oy;
+      c.drawImage(tileCanvas(t, v, season, frame), px, py);
+      if (t === T.Tilled && m.watered.has(y * m.w + x)) { c.fillStyle = 'rgba(40,20,10,0.35)'; c.fillRect(px, py, TS, TS); }
+      // gentle large-scale colour variation so big areas of ground aren't flat
+      const cl = groundClass(t);
+      if (cl === 'G' || cl === 'P' || cl === 'S') {
+        const n = Math.sin(x * 0.31 + Math.sin(y * 0.17) * 2) + Math.sin(y * 0.27 + x * 0.09) + (hash2(x, y, 5) - 0.5) * 0.8;
+        if (n > 0.7) { c.fillStyle = `rgba(255,250,210,${Math.min(0.09, (n - 0.7) * 0.07)})`; c.fillRect(px, py, TS, TS); }
+        else if (n < -0.7) { c.fillStyle = `rgba(20,40,10,${Math.min(0.1, (-n - 0.7) * 0.08)})`; c.fillRect(px, py, TS, TS); }
+      }
+      // blend edges with neighbouring materials
+      for (let d = 0; d < 4; d++) {
+        const nx = x + EDGE_DX[d], ny = y + EDGE_DY[d];
+        if (!m.inb(nx, ny)) continue;
+        const nc = groundClass(m.tiles[ny * m.w + nx]);
+        if (nc === cl) continue;
+        const ev = Math.floor(hash2(x * 3 + d, y * 5 + d) * 4);
+        if (nc === 'G' && (cl === 'P' || cl === 'S' || cl === 'T')) c.drawImage(fringe('grass', d, season, ev), px, py);
+        else if (cl === 'W' && (nc === 'S' || nc === 'G' || nc === 'P' || nc === 'C')) c.drawImage(fringe('foam', d, season, ev, frame), px, py);
+        else if (cl === 'S' && nc === 'W') c.drawImage(fringe('wet', d, season, ev), px, py);
+        if (d === 0 && nc === 'C' && cl !== 'C') c.drawImage(fringe('shadow', 0, season, 0), px, py);
+      }
     }
     // shoreline foam on water next to land
     // drawables
@@ -131,6 +164,13 @@ export class Renderer {
     if (tg && g.showTarget) {
       c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1;
       c.strokeRect(tg.x * TS + ox + 0.5, tg.y * TS + oy + 0.5, TS - 1, TS - 1);
+    }
+    // guide marker (tour / tutorial): a bouncing arrow over a tile
+    if (g.marker && g.marker.map === m.id) {
+      const bx = g.marker.x * TS + 8 + ox, by = g.marker.y * TS - 14 + oy + Math.sin(g.time * 5) * 3;
+      c.fillStyle = '#ffd23a'; c.strokeStyle = '#7a4a10'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(bx - 5, by - 6); c.lineTo(bx + 5, by - 6); c.lineTo(bx, by + 1); c.closePath(); c.fill(); c.stroke();
+      c.fillRect(bx - 2, by - 12, 4, 6); c.strokeRect(bx - 2 + 0.5, by - 12 + 0.5, 3, 5);
     }
     // underwater fishies
     if (m.kind === 'dive' && m.meta.fishies) {
