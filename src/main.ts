@@ -9,6 +9,14 @@ title.onTrain = () => game.audio.sfx('whistle');
 (window as any).titleScene = title;
 game.boot();
 
+// Installable app (PWA): offline play from the home screen. Only for the normal hosted build,
+// not the dev server (it would cache stale modules) or the single-file build (no separate files to cache).
+if (import.meta.env.PROD && location.protocol.startsWith('http') && document.querySelector('script[src]') && 'serviceWorker' in navigator) {
+  const link = document.createElement('link'); link.rel = 'manifest'; link.href = './manifest.webmanifest'; document.head.appendChild(link);
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as any).__installPrompt = e; });
+
 const SEASON_LABEL = ['🌸 Spring', '☀️ Summer', '🍂 Autumn', '❄️ Winter'];
 let last = performance.now();
 function frame(now: number) {

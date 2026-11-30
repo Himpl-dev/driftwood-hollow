@@ -1,0 +1,16 @@
+{
+  "mods": [
+    {
+      "name": "Kiwi Grove (example mod)",
+      "file": "example-mod.json"
+    },
+    {
+      "name": "Goldie's Fishing Club",
+      "file": "goldie-fishing-club.json"
+    },
+    {
+      "name": "Bakery Days",
+      "file": "bakery-days.json"
+    }
+  ]
+}

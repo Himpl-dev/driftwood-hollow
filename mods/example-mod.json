@@ -1,21 +1,193 @@
 {
   "name": "Kiwi Grove (example mod)",
   "crops": [
-    { "id": "kiwi", "name": "Kiwi", "seasons": [1, 2], "best": 1, "days": 7, "seedPrice": 70, "sell": 110, "icon": "round", "c": "#8a9a3a", "c2": "#5a6a2a", "regrow": 3 }
+    {
+      "id": "kiwi",
+      "name": "Kiwi",
+      "seasons": [
+        1,
+        2
+      ],
+      "best": 1,
+      "days": 7,
+      "seedPrice": 70,
+      "sell": 110,
+      "icon": "round",
+      "c": "#8a9a3a",
+      "c2": "#5a6a2a",
+      "regrow": 3
+    }
   ],
   "fish": [
-    { "id": "pike", "name": "River Pike", "sell": 130, "where": ["river"], "seasons": [0, 2, 3], "from": 360, "to": 1200, "diff": 55, "c": "#6a8a5a", "c2": "#3a4a3a" }
+    {
+      "id": "pike",
+      "name": "River Pike",
+      "sell": 130,
+      "where": [
+        "river"
+      ],
+      "seasons": [
+        0,
+        2,
+        3
+      ],
+      "from": 360,
+      "to": 1200,
+      "diff": 55,
+      "c": "#6a8a5a",
+      "c2": "#3a4a3a"
+    }
   ],
   "villagers": [
     {
-      "id": "nell", "name": "Nell", "title": "Visiting Botanist", "romance": false,
-      "look": { "skin": "#e0b090", "hair": "#4a7a3a", "style": "bun", "shirt": "#e8e0c8", "pants": "#4a5a3a", "glasses": true },
-      "schedule": [{ "t": 360, "at": "town:square_w" }, { "t": 780, "at": "forest:mushrooms" }, { "t": 1080, "at": "cafe:seat8" }],
-      "loves": ["kiwi", "chanterelle"], "likes": ["mushroom", "sunbell"], "hates": ["coal"],
+      "id": "nell",
+      "name": "Nell",
+      "title": "Visiting Botanist",
+      "romance": false,
+      "look": {
+        "skin": "#e0b090",
+        "hair": "#4a7a3a",
+        "style": "bun",
+        "shirt": "#e8e0c8",
+        "pants": "#4a5a3a",
+        "glasses": true
+      },
+      "schedule": [
+        {
+          "t": 360,
+          "at": "town:square_w"
+        },
+        {
+          "t": 780,
+          "at": "forest:mushrooms"
+        },
+        {
+          "t": 1080,
+          "at": "cafe:seat8"
+        }
+      ],
+      "loves": [
+        "kiwi",
+        "chanterelle"
+      ],
+      "likes": [
+        "mushroom",
+        "sunbell"
+      ],
+      "hates": [
+        "coal"
+      ],
       "intro": "Oh, hello! I'm Nell. I came to study the plants here and simply never left.",
-      "lines": [["Have you tried growing kiwis? They love a Driftwood summer."], [], [], []],
-      "react": { "love": "Perfect specimen!", "like": "How lovely, thank you.", "meh": "Thanks!", "hate": "Oh dear, no." }
+      "lines": [
+        [
+          "Have you tried growing kiwis? They love a Driftwood summer."
+        ],
+        [],
+        [],
+        []
+      ],
+      "react": {
+        "love": "Perfect specimen!",
+        "like": "How lovely, thank you.",
+        "meh": "Thanks!",
+        "hate": "Oh dear, no."
+      }
     }
   ],
-  "dialogue": { "pippa": ["Someone's been asking for kiwi seeds. Kiwi! In Driftwood Hollow!"] }
+  "dialogue": {
+    "pippa": [
+      "Someone's been asking for kiwi seeds. Kiwi! In Driftwood Hollow!"
+    ]
+  },
+  "description": "Adds kiwis, a river pike, Nell the visiting botanist, a two-step quest and a heart event, with Spanish translations.",
+  "quests": [
+    {
+      "id": "nell_survey",
+      "title": "Nell's Kiwi Survey",
+      "giver": "nell",
+      "minHearts": 0,
+      "steps": [
+        {
+          "who": "nell",
+          "goal": "Talk to Nell",
+          "say": [
+            "I'm writing a survey of every crop in Driftwood Hollow. Except kiwis. Nobody grows kiwis!",
+            "Could you grow some for me? Three would do. Pippa sells the seeds in summer and autumn."
+          ]
+        },
+        {
+          "who": "nell",
+          "goal": "Bring Nell 3 Kiwis",
+          "need": [
+            [
+              "kiwi",
+              3
+            ]
+          ],
+          "say": [
+            "[surprised] Kiwis! In Driftwood Hollow! My survey is complete!",
+            "[happy] Take these seeds from my own collection. And my eternal gratitude, which is worth slightly less."
+          ]
+        }
+      ],
+      "reward": {
+        "gold": 400,
+        "items": [
+          [
+            "kiwi_seed",
+            10
+          ]
+        ],
+        "hearts": {
+          "nell": 250
+        },
+        "text": "400g and 10 kiwi seeds"
+      }
+    }
+  ],
+  "events": [
+    {
+      "who": "nell",
+      "hearts": 2,
+      "lines": [
+        [
+          "nell",
+          "Can I tell you a secret? I didn't come here to study plants. I came because of a postcard. From Fennick."
+        ],
+        [
+          "nell",
+          "It said: 'The most beautiful garden in the world is in a little town by the sea.' I think he meant yours."
+        ]
+      ],
+      "choices": [
+        {
+          "label": "\"He might have meant the whole town.\"",
+          "reply": [
+            "nell",
+            "[happy] Then I came to the right place."
+          ],
+          "hearts": {
+            "nell": 60
+          }
+        },
+        {
+          "label": "\"He definitely meant my farm.\"",
+          "reply": [
+            "nell",
+            "[happy] Ha! Modest, too."
+          ],
+          "hearts": {
+            "nell": 40
+          }
+        }
+      ]
+    }
+  ],
+  "lang": {
+    "es": {
+      "Kiwi": "Kiwi",
+      "River Pike": "Lucio de río",
+      "Nell's Kiwi Survey": "La encuesta de kiwis de Nell"
+    }
+  }
 }

@@ -1,7 +1,7 @@
 import { GameMap } from './map';
 import { T } from './tiles';
 import { RNG } from '../core/rng';
-import { buildStation, buildTown, buildFarm, buildBeach, buildForest, buildMountain, buildInterior, seasonalDecor, decorateFestival, addMerchantCart, DOORS } from './build';
+import { buildStation, buildTown, buildFarm, buildBeach, buildForest, buildMountain, buildInterior, seasonalDecor, decorateFestival, addMerchantCart, townExtras, DOORS } from './build';
 import { buildMine, buildIsland, buildOcean, buildDive, CHAIN_SEEDS } from './procgen';
 import { festivalOn } from '../data/calendar';
 
@@ -10,7 +10,7 @@ const OUTDOOR = ['station', 'town', 'beach', 'forest', 'mountain'];
 
 /** Maps whose changes are kept between days (and in the save file). */
 export function isPersistent(id: string) {
-  if (id === 'greenhouse') return true;
+  if (id === 'greenhouse' || id === 'cellar') return true;
   const m = /^island:(\d+)$/.exec(id);
   return !!m && CHAIN_SEEDS.includes(+m[1]);
 }
@@ -51,6 +51,7 @@ export class World {
       seasonalDecor(m, this.s);
       if (fest && fest.map === id) decorateFestival(m, fest);
       if (id === 'station' && dow === 4) addMerchantCart(m);
+      townExtras(m, this.s);
       // make sure every villager standing spot is walkable (no tree or bush on it)
       for (const sp of Object.values(m.spots)) { const o = m.objAt(sp.x, sp.y); if (o && o.kind !== 'building' && o.kind !== 'sign') m.remove(o); }
       this.maps.set(id, m);
@@ -70,6 +71,7 @@ export class World {
       if (farm.free(x, y) && GRASSY.has(farm.get(x, y))) farm.add('weed', x, y, { hp: 1, data: { v: r.int(0, 2) } });
     }
     for (const o of farm.objs.filter((o) => o.kind === 'digspot')) farm.remove(o);
+    const vs = farm.spots.visit; if (vs) { const o = farm.objAt(vs.x, vs.y); if (o && (o.kind === 'weed' || o.kind === 'rock' || o.kind === 'forage')) farm.remove(o); }
     for (let k = 0; k < 2; k++) {
       const x = r.int(3, farm.w - 4), y = r.int(13, farm.h - 4);
       if (farm.free(x, y) && GRASSY.has(farm.get(x, y))) farm.add('digspot', x, y, { solid: false });

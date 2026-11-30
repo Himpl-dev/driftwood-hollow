@@ -7,6 +7,7 @@ import { tileCanvas, fringe, drawObj, objSortY, drawChar, drawHeldTool, drawAnim
 import { hash2 } from '../core/rng';
 import { T } from '../world/tiles';
 import { ITEMS } from '../data/items';
+import * as FX from './fx';
 
 export const TS = 16;
 const EDGE_DX = [0, 1, 0, -1], EDGE_DY = [-1, 0, 1, 0];
@@ -27,7 +28,7 @@ function groundClass(t: number): string {
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   light: HTMLCanvasElement; lctx: CanvasRenderingContext2D;
-  scale = 3; vw = 0; vh = 0; camX = 0; camY = 0;
+  scale = 3; vw = 0; vh = 0; camX = 0; camY = 0; camT: { x: number; y: number } | null = null;
   rain: { x: number; y: number; s: number }[] = [];
 
   constructor(public cv: HTMLCanvasElement) {
@@ -95,7 +96,8 @@ export class Renderer {
     const m = g.map, s = g.s;
     if (m.kind === 'mine' || m.id === 'grotto') return { a: Math.min(0.82, 0.55 + m.floor * 0.006), col: '#05030a' };
     if (m.kind === 'dive') return { a: 0.32, col: '#022a5a' };
-    if (!m.outdoor) return { a: s.time >= 1200 ? 0.15 : 0, col: '#100a30' };
+    // rooms get properly dark at night, so the lamps you place matter
+    if (!m.outdoor) { const t = s.time; return { a: t >= 1200 || t < 360 ? 0.5 : t >= 1110 ? ((t - 1110) / 90) * 0.5 : 0, col: '#100a30' }; }
     const t = s.time;
     let a = 0;
     if (t < 420) a = 0.35 * (1 - (t - 360) / 60);
@@ -115,7 +117,12 @@ export class Renderer {
 
     // camera
     const mw = m.w * TS, mh = m.h * TS;
-    let cx = p.x - this.vw / 2, cy = p.y - 8 - this.vh / 2;
+    // cutscenes and photo mode can point the camera somewhere else; it glides there
+    const fx0 = g.camFocus ? g.camFocus.x : p.x, fy0 = g.camFocus ? g.camFocus.y : p.y - 8;
+    if (!this.camT) this.camT = { x: fx0, y: fy0 };
+    const k = g.camFocus ? Math.min(1, dt * 3) : 1;
+    this.camT.x += (fx0 - this.camT.x) * k; this.camT.y += (fy0 - this.camT.y) * k;
+    let cx = this.camT.x - this.vw / 2, cy = this.camT.y - this.vh / 2;
     cx = mw <= this.vw ? (mw - this.vw) / 2 : Math.max(0, Math.min(mw - this.vw, cx));
     cy = mh <= this.vh ? (mh - this.vh) / 2 : Math.max(0, Math.min(mh - this.vh, cy));
     if (g.shake > 0) { cx += (Math.random() - 0.5) * g.shake * 4; cy += (Math.random() - 0.5) * g.shake * 4; }
@@ -151,9 +158,9 @@ export class Renderer {
       }
     }
     // mine band colour wash
-    const tintCol: Record<string, string> = { frozen: 'rgba(150,200,255,0.16)', lava: 'rgba(255,90,30,0.12)', crystal: 'rgba(200,120,255,0.14)' };
+    const tintCol: Record<string, string> = { frozen: 'rgba(150,200,255,0.16)', lava: 'rgba(255,90,30,0.12)', crystal: 'rgba(200,120,255,0.14)', sunken: 'rgba(40,200,190,0.16)' };
     if (m.kind === 'mine' && tintCol[m.meta.theme]) { c.fillStyle = tintCol[m.meta.theme]; c.fillRect(0, 0, this.vw, this.vh); }
-    // shoreline foam on water next to land
+    FX.ground(g, c, ox, oy, x0, y0, x1, y1);
     // drawables
     type D = { y: number; f: () => void };
     const list: D[] = [];
@@ -174,6 +181,7 @@ export class Renderer {
     for (const a of g.animals) list.push({ y: a.y, f: () => drawAnimal(c, a.a.type, a.x + ox, a.y + oy, a.dir, a.frame, a.a.type === 'sheep' && !!a.a.produce) });
     if (g.pet && (m.id === 'farm' || m.id === 'house')) { const pt = g.pet; list.push({ y: pt.y, f: () => drawAnimal(c, s.pet!.type, pt.x + ox, pt.y + oy, pt.dir, pt.frame, false) }); }
     for (const cr of g.creatures) list.push({ y: cr.y, f: () => drawCreature(c, cr.id, cr.x + ox, cr.y + oy, g.time + cr.tx) });
+    FX.extras(g, c, list, ox, oy, x0, y0, x1, y1);
     for (const e of g.enemies) list.push({ y: e.y, f: () => drawEnemy(c, e.type, e.x + ox, e.y + oy, g.time, e.hurt > 0) });
     // player
     const blink = p.invuln > 0 && Math.floor(g.time * 12) % 2 === 0;
@@ -266,7 +274,9 @@ export class Renderer {
         else if (o.kind === 'star') lightAt(o.x * TS + 8, o.y * TS + 8, 30, 1);
         else if (o.kind === 'brazier' && o.data.lit) lightAt(o.x * TS + 8, o.y * TS + 4, 60, 1);
         else if (o.kind === 'ladder_up' || o.kind === 'rope') lightAt(o.x * TS + 8, o.y * TS, 36, 0.8);
-        else if ((o.kind === 'decor' && o.data?.light) || (o.kind === 'furn' && ITEMS[o.data?.item]?.furn?.light)) lightAt(o.x * TS + o.w * 8, o.y * TS + 4, 40, 0.9);
+        else if ((o.kind === 'decor' && o.data?.light) || (o.kind === 'furn' && ITEMS[o.data?.item]?.furn?.light)) lightAt(o.x * TS + o.w * 8, o.y * TS + 4, m.outdoor ? 40 : 64, 0.95);
+        else if (o.kind === 'farmdecor' && night && (o.data.d === 'paper_lantern' || o.data.d === 'pumpkin_lantern')) lightAt(o.x * TS + 8, o.y * TS + 2, 34, 0.85);
+        else if (o.kind === 'bed' && !m.outdoor) lightAt(o.x * TS + 8, o.y * TS + 8, 18, 0.3);
         else if (o.kind === 'building' && night && o.data?.style !== 'fishpond') { lightAt(o.x * TS + o.w * 4, o.y * TS + 6, 22, 0.7); lightAt(o.x * TS + o.w * 12, o.y * TS + 6, 22, 0.7); }
         else if (o.kind === 'lightstone' && o.data.lit) lightAt(o.x * TS + 8, o.y * TS + 8, 20, 0.7);
       }
@@ -315,6 +325,7 @@ export class Renderer {
         }
       }
     }
+    FX.sky(g, c, ox, oy, this.vw, this.vh, dt);
     if (m.kind === 'dive') {
       c.fillStyle = 'rgba(160,220,255,0.06)';
       for (let i = 0; i < 6; i++) { const x = ((i * 97 + g.time * 8) % (this.vw + 60)) - 30; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 20, 0); c.lineTo(x - 30, this.vh); c.lineTo(x - 50, this.vh); c.fill(); }

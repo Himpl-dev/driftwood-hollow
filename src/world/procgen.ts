@@ -23,7 +23,8 @@ function largestRegion(m: GameMap, floorT: number): Set<number> {
 }
 
 /** Mine bands: each has its own look, enemies and treasure. */
-export function mineTheme(floor: number) { return floor < 15 ? 'earth' : floor < 30 ? 'frozen' : floor < 45 ? 'lava' : 'crystal'; }
+export function mineTheme(floor: number) { return floor < 15 ? 'earth' : floor < 30 ? 'frozen' : floor < 45 ? 'lava' : floor <= 50 ? 'crystal' : 'sunken'; }
+export const VAULT_FLOOR = 60;
 export const BOSS_FLOOR = 50;
 
 function oreFor(floor: number, r: RNG): string | null {
@@ -50,6 +51,7 @@ function buildBossFloor(s: any): GameMap {
 
 export function buildMine(floor: number, seed: number, s: any): GameMap {
   if (floor === BOSS_FLOOR) return buildBossFloor(s);
+  if (floor > BOSS_FLOOR) return buildSunken(Math.min(floor, VAULT_FLOOR), seed, s);
   const W = 40, H = 30;
   const theme = mineTheme(floor);
   const BAND: Record<string, string> = { earth: 'The Mines', frozen: 'Frozen Caves', lava: 'Lava Caverns', crystal: 'Crystal Grottoes' };
@@ -132,6 +134,61 @@ export function buildMine(floor: number, seed: number, s: any): GameMap {
   if (floor === 5 && !s.flags.underpantsFound) placeNear('chest', { id: 'underpants', loot: [['underpants', 1]] });
   else if (floor % 10 === 0 && !s.flags['chest' + floor]) placeNear('chest', { id: 'chest' + floor, loot: floor >= 30 ? [['gold', 10], ['emerald', 1]] : floor >= 20 ? [['gold', 5], ['amethyst', 2]] : [['iron', 8], ['old_coin', 1]] });
   if (floor === 20 && !s.creatures.emberbeetle) placeNear('brazier', { lit: false, id: 'emberbeetle' }, 10);
+  return m;
+}
+
+// ======================= THE SUNKEN CITY =======================
+const SYMS = ['wave', 'sun', 'shell', 'moon'];
+const PHRASE: Record<string, string> = { wave: 'the tide', sun: 'the sun', shell: 'the shell', moon: 'the moon' };
+const LORE = [
+  "Here stood the market of Old Greeb, before the sea came. The founder's grandfather sold fish and, it says here, \"absolutely no geese\".",
+  'The founders built upward when the water rose, street upon street, until only the mountain was left. Then they built a town on top and called it Driftwood Hollow.',
+  'In the great flood the people climbed the stairs, plate by plate, in the order of the tides. The stairs remember the way.',
+  'A carving of a goose, bigger than a house. Someone has scratched underneath: "WE WARNED YOU."',
+  'The Founder sealed his treasure in the lowest vault, "for whoever is patient enough to find it, and kind enough to share it."',
+  'Here lies the city of Hollow-Under-Sea. May whoever reads this build something better above.',
+];
+function buildSunken(floor: number, seed: number, s: any): GameMap {
+  const W = 36, H = 28;
+  const vault = floor === VAULT_FLOOR;
+  const m = new GameMap(`mine:${floor}`, vault ? "The Founder's Vault (Floor 60)" : `The Sunken City: Floor ${floor}`, W, H, T.MineWall);
+  m.kind = 'mine'; m.outdoor = false; m.area = 'underwater'; m.floor = floor; m.meta.theme = 'sunken';
+  const r = new RNG(seed * 31 + floor * 977);
+  // drowned streets: a stone plaza with water channels and bridges
+  m.fill(3, 3, W - 6, H - 6, T.Cobble);
+  for (let x = 3; x < W - 3; x++) { m.set(x, 13, T.Water); m.set(x, 14, T.Water); }
+  for (const bx of [9, 26]) { m.set(bx, 13, T.Bridge); m.set(bx, 14, T.Bridge); m.set(bx + 1, 13, T.Bridge); m.set(bx + 1, 14, T.Bridge); }
+  for (let y = 3; y < H - 3; y++) if (y < 13 || y > 14) { m.set(17, y, r.next() < 0.5 ? T.Cobble : T.Path); }
+  for (const [x, y] of [[5, 5], [30, 5], [5, 21], [30, 21], [12, 8], [23, 8], [12, 19], [23, 19]]) m.add('decor', x, y, { data: { d: 'pillar', broken: (x + y) % 3 === 0 } });
+  for (const [x, y] of [[4, 10], [31, 10], [4, 17], [31, 17], [17, 4]]) m.add('decor', x, y, { data: { d: 'kelplight', light: true } });
+  m.add('ladder_up', 17, H - 4); m.spot('entry', 17, H - 5);
+  m.add('tablet', 14, H - 6, { data: { text: LORE[(floor - 51) % LORE.length] } });
+  m.meta.rocks = 0; m.meta.ladder = false;
+  if (vault) {
+    m.meta.solved = true;
+    if (!s.flags.opened_founder) m.add('chest', 17, 6, { data: { id: 'founder', loot: [['founders_compass', 1], ['prismatic_shard', 2], ['gold', 25], ['old_coin', 10]] } });
+    m.add('tablet', 20, 7, { data: { text: "THE FOUNDER'S VAULT\n\"To whoever is patient enough to find this, and kind enough to share it: the town above is yours to look after now. Feed the geese. Mostly.\"\n— Ezekiel Greeb" } });
+    m.meta.enemies = [];
+    return m;
+  }
+  // the puzzle: four plates pressed in the order the tablet describes
+  const order = r.shuffle([...SYMS]);
+  m.meta.order = order;
+  const plates = [[7, 9], [28, 9], [7, 18], [28, 18]];
+  const symAt = [...SYMS].sort(() => r.next() - 0.5);
+  plates.forEach(([x, y], i) => m.add('plate', x, y, { solid: false, data: { sym: symAt[i], k: i } }));
+  const riddles = [
+    (o: string[]) => `First comes ${PHRASE[o[0]]}, then ${PHRASE[o[1]]}. ${PHRASE[o[2]].replace(/^t/, 'T')} follows, and last of all, ${PHRASE[o[3]]}.`,
+    (o: string[]) => `Before ${PHRASE[o[1]]} came ${PHRASE[o[0]]}. After ${PHRASE[o[1]]}, ${PHRASE[o[2]]}. ${PHRASE[o[3]].replace(/^t/, 'T')} closes the door.`,
+    (o: string[]) => `${PHRASE[o[3]].replace(/^t/, 'T')} is last, as always. ${PHRASE[o[0]].replace(/^t/, 'T')} is first. ${PHRASE[o[2]].replace(/^t/, 'T')} comes just before the end.`,
+  ];
+  m.add('tablet', 20, H - 6, { data: { text: `The stair-tablet reads:
+"${riddles[floor % riddles.length](order)}"
+(Step on the four symbol plates in that order.)` } });
+  m.add('sealed', 17, 4, { data: {} });
+  m.meta.enemies = [];
+  const n = 2 + Math.floor((floor - 50) / 2);
+  for (let k = 0; k < n; k++) { const x = r.int(5, W - 6), y = r.pick([r.int(5, 11), r.int(16, 22)]); if (m.free(x, y)) m.meta.enemies.push({ type: 'wisp', x, y }); }
   return m;
 }
 

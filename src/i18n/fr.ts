@@ -1,0 +1,20 @@
+// French UI strings. Keys are the English text; anything missing falls back to English.
+export const FR: Record<string, string> = {
+  'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · M map · C calendar · K craft · J journal · R friends · H help · P photo · Esc menu': 'ZQSD/WASD bouger · Espace/Clic utiliser · E/Clic droit interagir · G offrir · I sac · M carte · C calendrier · K fabriquer · J journal · R amis · H aide · P photo · Échap menu',
+  Mon: 'Lun', Tue: 'Mar', Wed: 'Mer', Thu: 'Jeu', Fri: 'Ven', Sat: 'Sam', Sun: 'Dim',
+  Spring: 'Printemps', Summer: 'Été', Autumn: 'Automne', Winter: 'Hiver', Year: 'An',
+  Paused: 'Pause', Resume: 'Reprendre', 'Backpack (I)': 'Sac (I)', 'Town map (M)': 'Carte du village (M)', 'Calendar (C)': 'Calendrier (C)', 'Crafting (K)': 'Fabrication (K)',
+  'Journal (J)': 'Journal (J)', 'Fish encyclopedia': 'Encyclopédie des poissons', 'Creature journal': 'Journal des créatures', Achievements: 'Succès', 'Town projects': 'Projets du village',
+  'Relationships (R)': 'Relations (R)', 'How to play (H)': 'Comment jouer (H)', Settings: 'Options', 'Co-op (play with a friend)': 'Coopération (jouer avec un ami)', 'Photo mode (P)': 'Mode photo (P)',
+  'Mute sound': 'Couper le son', 'Unmute sound': 'Remettre le son', 'Quit to title (progress saves when you sleep)': "Retour au titre (sauvegarde quand vous dormez)",
+  'A new life, one train ride away.': 'Une nouvelle vie, à un voyage en train.', '▶ Continue': '▶ Continuer', '📂 Load game': '📂 Charger', '🚂 New Game': '🚂 Nouvelle partie', '🧩 Mods': '🧩 Mods',
+  "🤝 Join a friend's farm": "🤝 Rejoindre la ferme d'un ami", '☁️ Load from cloud': '☁️ Charger depuis le cloud',
+  'Best with sound on 🔊 · click anywhere to start the music': 'Mieux avec le son 🔊 · cliquez pour lancer la musique', 'Made with love, code, and not a single image file.': "Fait avec amour, du code, et pas un seul fichier image.",
+  'Continue ▶': 'Continuer ▶', Earned: 'Gagné', 'Day {n} complete': 'Jour {n} terminé', '▼ click / space': '▼ clic / espace',
+  '⚙️ Settings': '⚙️ Options', '🎵 Music volume': '🎵 Volume de la musique', '🔊 Sound effects volume': '🔊 Volume des effets', '💬 Text speed': '💬 Vitesse du texte',
+  '⌨️ Show controls hint (top-left)': "⌨️ Afficher l'aide des touches (en haut à gauche)", '♿ Accessibility': '♿ Accessibilité', '🔠 Interface size': "🔠 Taille de l'interface", '🎨 Colour vision': '🎨 Vision des couleurs',
+  '🌿 Relaxed mode': '🌿 Mode détente', '🗣️ Voice blips': '🗣️ Voix des villageois', '🌐 Language': '🌐 Langue', '💾 Save': '💾 Sauvegarde', '☁️ Cloud save': '☁️ Sauvegarde cloud',
+  '📋 Copy save code': '📋 Copier le code de sauvegarde', '⬇ Export save file': '⬇ Exporter le fichier', On: 'Oui', Off: 'Non', Slow: 'Lent', Normal: 'Normal', Fast: 'Rapide', Instant: 'Instantané',
+  Backpack: 'Sac', Journal: 'Journal', 'How to Play': 'Comment jouer', Relationships: 'Relations', 'Skip scene ⏭': 'Passer la scène ⏭', 'Achievement unlocked': 'Succès débloqué',
+  '📷 Photo mode': '📷 Mode photo', '📸 Save photo': '📸 Enregistrer la photo', Exit: 'Quitter', 'Welcome back': 'Bon retour',
+};

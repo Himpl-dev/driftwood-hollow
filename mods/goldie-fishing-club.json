@@ -1,0 +1,134 @@
+{
+  "name": "Goldie's Fishing Club",
+  "description": "Three new fish, a fishing club quest from Goldie, and a beach heart event.",
+  "fish": [
+    {
+      "id": "mackerel_sky",
+      "name": "Sky Mackerel",
+      "sell": 110,
+      "where": [
+        "ocean"
+      ],
+      "seasons": [
+        0,
+        1
+      ],
+      "from": 360,
+      "to": 1080,
+      "diff": 45,
+      "c": "#5ab0e0",
+      "c2": "#2a5a8a"
+    },
+    {
+      "id": "mud_cat",
+      "name": "Mudcat",
+      "sell": 90,
+      "where": [
+        "pond",
+        "river"
+      ],
+      "seasons": [
+        1,
+        2
+      ],
+      "from": 1080,
+      "to": 1560,
+      "diff": 35,
+      "c": "#6a5a3a",
+      "c2": "#3a2a1a"
+    },
+    {
+      "id": "ice_minnow",
+      "name": "Ice Minnow",
+      "sell": 60,
+      "where": [
+        "lake",
+        "river"
+      ],
+      "seasons": [
+        3
+      ],
+      "from": 360,
+      "to": 1560,
+      "diff": 25,
+      "c": "#cfe8ff",
+      "c2": "#7aa0c0"
+    }
+  ],
+  "quests": [
+    {
+      "id": "fishing_club",
+      "title": "The Driftwood Fishing Club",
+      "giver": "goldie",
+      "minHearts": 2,
+      "steps": [
+        {
+          "who": "goldie",
+          "goal": "Talk to Goldie",
+          "say": [
+            "I'm starting a fishing club. Members so far: me. And Dad, but he talks too much.",
+            "To join you have to bring me three different fish. House rules."
+          ]
+        },
+        {
+          "who": "goldie",
+          "goal": "Bring Goldie a Sardine, a Carp and a Sky Mackerel",
+          "need": [
+            [
+              "sardine",
+              1
+            ],
+            [
+              "carp",
+              1
+            ],
+            [
+              "mackerel_sky",
+              1
+            ]
+          ],
+          "say": [
+            "[happy] Welcome to the club! Here's your badge. It's a bottle cap. It means a lot."
+          ]
+        }
+      ],
+      "reward": {
+        "gold": 600,
+        "items": [
+          [
+            "spinner",
+            1
+          ],
+          [
+            "bait",
+            20
+          ]
+        ],
+        "hearts": {
+          "goldie": 250,
+          "silas": 80
+        },
+        "text": "600g, a Spinner and 20 bait"
+      }
+    }
+  ],
+  "events": [
+    {
+      "who": "goldie",
+      "hearts": 4,
+      "requires": {
+        "season": 1
+      },
+      "lines": [
+        [
+          "goldie",
+          "Look, the water is glowing! Tiny little lights, all along the shore."
+        ],
+        [
+          "goldie",
+          "Dad says it means the sea likes you. I think it just means plankton. ...I like Dad's version better."
+        ]
+      ]
+    }
+  ]
+}

@@ -306,3 +306,38 @@ export const GIFT_UNIVERSAL_LOVE = ['stardust', 'pearl', 'rainbow_shell', 'glowm
 export const GIFT_UNIVERSAL_HATE = ['sock', 'driftwood', 'clay', 'coal', 'seaweed'];
 
 export function itemName(id: string) { return ITEMS[id]?.name ?? id; }
+
+// ======================= Hybrids, soil, pests, orchards, automation, decorations, adventure =======================
+// Hybrid crops: never sold, only found when two parent crops grow side by side.
+crop('twilight_bloom', 'Twilight Bloom', [0, 1, 2], 1, 7, 0, 280, 'flower', '#b08aff', '#ff9ad0');
+crop('pumpkato', 'Pumpkato', [2], 2, 9, 0, 300, 'round', '#e8963a', '#8a6a3a');
+crop('frostberry', 'Frostberry', [2, 3], 3, 8, 0, 120, 'berry', '#8ab8ff', '#3a5a9a', 4);
+crop('sunmelon', 'Sunmelon', [1], 1, 10, 0, 400, 'round', '#ffd23a', '#6ac04a');
+/** Parent pairs. Fully grown parents next to each other can cross-pollinate overnight. */
+export const HYBRIDS: { a: string; b: string; out: string }[] = [
+  { a: 'sunbell', b: 'moonpetal', out: 'twilight_bloom' },
+  { a: 'potato', b: 'pumpkin', out: 'pumpkato' },
+  { a: 'blueberry', b: 'cranberry', out: 'frostberry' },
+  { a: 'melon', b: 'sunbell', out: 'sunmelon' },
+];
+for (const h of HYBRIDS) ITEMS[h.out + '_seed'].desc = `A hybrid of ${ITEMS[h.a].name} and ${ITEMS[h.b].name}. ` + ITEMS[h.out + '_seed'].desc;
+FRUITS.add('frostberry'); FRUITS.add('sunmelon');
+
+it('lime', 'Garden Lime', 'special', 60, 10, 'sack', '#f4f4ec', '#c8c8b8', { desc: 'Use on tilled soil to turn a 3x3 patch into rich loam, which suits every crop.' });
+it('trellis', 'Trellis', 'craft', 0, 10, 'trellis', '#b08a5a', '#5aa040', { desc: 'Use on a regrowing crop (tomato, beans, berries...). It regrows a day sooner and sometimes gives an extra harvest.' });
+mach('ladybird_hotel', 'Ladybird Hotel', 'guard:ladybird', 'ladybird', '#a0703a', '#e0302a', 'Ladybirds eat aphids on every crop within 7 tiles.');
+mach('toad_pond', 'Toad Pond', 'guard:toad', 'toad', '#5a8ac0', '#5a9a3a', 'A toad moves in and eats slugs on every crop within 7 tiles.');
+mach('hopper', 'Hopper', 'hopper', 'hopper', '#8a8a90', '#c09050', 'Place between a chest and machines. Each night it feeds ingredients from the chest into the machines and collects what they made.');
+mach('cask', 'Cask', 'cask', 'cask', '#8a5a30', '#5a3a1a', 'Place in your cellar. Wine, ale and cheese gain a quality star every 7 days, up to iridium.');
+const deco = (id: string, name: string, price: number, icon: string, c: string, c2: string, desc: string) => it(id, name, 'craft', price, Math.floor(price / 4), icon, c, c2, { place: 'farmdecor:' + id, desc });
+deco('flower_arch', 'Flower Arch', 800, 'arch', '#ff9ad0', '#5aa040', 'A spring decoration for your farm. Visitors love it.');
+deco('paper_lantern', 'Paper Lantern', 600, 'plantern', '#ff6a4a', '#ffd23a', 'A summer decoration. Glows at night.');
+deco('pumpkin_lantern', 'Pumpkin Lantern', 700, 'jackolantern', '#f08a2a', '#ffd23a', 'An autumn decoration. Grins at night.');
+deco('snowman', 'Snowman', 500, 'snowman', '#f8f8ff', '#e04a3a', 'A winter decoration. Melts in spring (it goes back in your bag).');
+it('treasure_map', 'Treasure Map', 'special', 0, 0, 'treasuremap', '#e8d8a8', '#c0302a', { desc: 'Use it to read the clue, then dig at the X with your hoe.' });
+it('feather', 'Feather', 'junk', 0, 5, 'feather', '#f0f0f8', '#8a8aa0', { desc: 'A present from your cat. You are expected to be grateful.' });
+furn('trophy_shelf', 'Trophy Shelf', 0, 'trophy', '#a0703a', '#ffd23a', 2, 1);
+furn('founders_compass', "Founder's Compass", 0, 'compass', '#c0a060', '#5ad0ff', 1, 1, true, true);
+furn('child_painting', "Your Child's Painting", 0, 'painting', '#f8f0e0', '#5ab0e0', 1, 1, false);
+furn('library_lamp', 'Reading Lamp', 1200, 'readlamp', '#e0c060', '#4a6a3a', 1, 1, true, true);
+for (const id of ['trophy_shelf', 'founders_compass', 'child_painting']) ITEMS[id].sell = 0;

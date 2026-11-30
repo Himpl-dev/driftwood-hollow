@@ -1,0 +1,96 @@
+{
+  "name": "Bakery Days",
+  "description": "Rye and sugar beets, a baking quest from Clem, and French and Spanish translations.",
+  "crops": [
+    {
+      "id": "rye",
+      "name": "Rye",
+      "seasons": [
+        0,
+        2
+      ],
+      "best": 2,
+      "days": 5,
+      "seedPrice": 20,
+      "sell": 40,
+      "icon": "wheat",
+      "c": "#c8a060",
+      "c2": "#8a6a3a"
+    },
+    {
+      "id": "sugar_beet",
+      "name": "Sugar Beet",
+      "seasons": [
+        2,
+        3
+      ],
+      "best": 3,
+      "days": 7,
+      "seedPrice": 45,
+      "sell": 95,
+      "icon": "round",
+      "c": "#e8d8c8",
+      "c2": "#8a3a4a"
+    }
+  ],
+  "quests": [
+    {
+      "id": "clem_bakeoff",
+      "title": "Clem's Bake-Off",
+      "giver": "clem",
+      "minHearts": 3,
+      "steps": [
+        {
+          "who": "clem",
+          "goal": "Talk to Clem",
+          "say": [
+            "Love, the Bake-Off's coming and I want to try something new. A sugar beet and rye loaf!",
+            "Bring me five rye and three sugar beets, would you? I'll save you the first slice."
+          ]
+        },
+        {
+          "who": "clem",
+          "goal": "Bring Clem 5 Rye and 3 Sugar Beets",
+          "need": [
+            [
+              "rye",
+              5
+            ],
+            [
+              "sugar_beet",
+              3
+            ]
+          ],
+          "say": [
+            "[happy] Perfect! It's... purple. Delicious and purple. Here, the first slice, as promised. And a little something for your trouble."
+          ]
+        }
+      ],
+      "reward": {
+        "gold": 500,
+        "items": [
+          [
+            "bread",
+            5
+          ]
+        ],
+        "hearts": {
+          "clem": 250
+        },
+        "text": "500g and 5 loaves of bread"
+      }
+    }
+  ],
+  "lang": {
+    "fr": {
+      "Rye": "Seigle",
+      "Sugar Beet": "Betterave sucrière",
+      "Clem's Bake-Off": "Le concours de pâtisserie de Clem"
+    },
+    "es": {
+      "Rye": "Centeno",
+      "Sugar Beet": "Remolacha azucarera",
+      "Clem's Bake-Off": "El concurso de repostería de Clem"
+    }
+  }
+}

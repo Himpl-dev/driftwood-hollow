@@ -261,6 +261,22 @@ export class Audio {
   }
   private stopAmbient() { for (const n of this.ambient) { try { (n as any).stop(); } catch {} } this.ambient = []; }
 
+  /** A tiny procedural "voice" blip per letter while a villager's text types out. Each speaker has their own pitch and timbre. */
+  speak(key: string, ch: string, kid = false) {
+    if (!this.ctx || this.muted || !/[a-z0-9]/i.test(ch)) return;
+    let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    const base = (kid ? 300 : 140) + (h % 200);
+    const vowel = 'aeiouy'.indexOf(ch.toLowerCase());
+    const f = base * (vowel >= 0 ? 1 + vowel * 0.06 : 0.92 + (ch.charCodeAt(0) % 5) * 0.02);
+    const t = this.ctx.currentTime + 0.005;
+    const o = this.ctx.createOscillator(); o.type = (['square', 'triangle', 'sine', 'sawtooth'] as OscillatorType[])[(h >> 4) & 3];
+    const flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 1400 + (h % 900);
+    const g = this.ctx.createGain();
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (vowel >= 0 ? 1.08 : 0.94), t + 0.06);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.07);
+    o.connect(flt); flt.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + 0.09);
+  }
+
   // ======================= SFX =======================
   sfx(name: string) {
     if (!this.ctx || this.muted) return;

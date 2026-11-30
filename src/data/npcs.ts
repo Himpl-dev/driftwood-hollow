@@ -336,6 +336,20 @@ NPCS.push(
     ],
     react: r4('Splendid! A most magical gift!', 'Ooh, how thoughtful.', 'Thank you, young one.', 'Hmm. I could turn this into something else. Something better.'),
   },
+  {
+    id: 'gus', name: 'Gus', title: 'Farmhand (for hire at Oakhart Builds)', romance: false,
+    look: { skin: '#d8a070', hair: '#c8a040', style: 'short', shirt: '#6a8a3a', pants: '#4a5a7a', hat: 'straw', eyes: '#3a5a8a' },
+    schedule: [{ t: h(6), at: 'farm:field' }, { t: h(13), at: 'farm:porch' }, { t: h(14), at: 'farm:field' }, { t: h(17), at: 'cafe:seat5' }, { t: h(20), at: 'away' }],
+    loves: ['pancakes', 'coffee', 'pumpkin_pie'], likes: ['bread', 'apple', 'beer', 'cheese'], hates: ['sock', 'coal'],
+    intro: "Gus. Hired hand. I water, I weed, I don't talk much. ...That was a lot of talking for me.",
+    lines: [
+      ['Crops are watered, boss.', 'Saw a goose by the fence. We had words.', 'Your soil over by the pond is clay. Good for cabbages. Bad for boots.'],
+      ['I like it here. Quiet. Except the chickens. The chickens have opinions.'],
+      ['You run a good farm, {player}. Grandpa Dunmore would be chuffed.'],
+      ['Been thinking of buying my own bit of land one day. Small. With a bench.'],
+    ],
+    react: r4("Well. That's... thank you. Really.", 'Ta.', 'Thanks, boss.', "I'll put that... somewhere."),
+  },
 );
 Object.assign(NPCS.find((n) => n.id === 'wren')!.look, { kid: true });
 NPCS.find((n) => n.id === 'wren')!.schedule = [{ t: h(6), at: 'home_wren:in' }, { t: h(8), at: 'town:square_s' }, { t: h(9), at: 'school:desk2' }, { t: h(13), at: 'beach:tidepools' }, { t: h(15), at: 'forest:ring' }, { t: h(18), at: 'home_wren:in' }];

@@ -43,6 +43,18 @@ export interface SaveState {
   fishCaught: Record<string, number>;
   pins: { map: string; x: number; y: number; label: string }[];
   saveSlot: number;
+  cellarLvl: number;
+  /** Town projects: materials donated so far, and finished projects. */
+  town: { given: Record<string, Record<string, number>>; done: Record<string, number> };
+  /** Letters waiting in the mailbox. */
+  mail: { from: string; text: string; gift?: [string, number] }[];
+  /** Active treasure map: where the X is. */
+  treasure: { map: string; x: number; y: number; hint: string } | null;
+  /** Today's special weather event. */
+  event: 'aurora' | 'heatwave' | null;
+  achievements: Record<string, number>;
+  /** Running counts for achievements. */
+  tally: Record<string, number>;
 }
 
 /** Bring older saves up to date with new fields. */
@@ -55,8 +67,12 @@ export function migrate(s: SaveState) {
   s.greenhouseLvl = s.greenhouseLvl || 0; s.minecartLvl = s.minecartLvl || 0;
   s.persist = s.persist || {}; s.farmType = s.farmType || 'standard';
   s.stories = s.stories || {}; s.gossip = s.gossip || []; s.children = s.children || [];
-  s.fishCaught = s.fishCaught || {}; s.pins = s.pins || []; s.saveSlot = s.saveSlot || 1;
+  s.fishCaught = s.fishCaught || {}; s.pins = s.pins || []; s.saveSlot = s.saveSlot ?? 1; // 0 = a co-op guest's borrowed copy, never saved
   s.weddingDate = s.weddingDate || null; s.weddingAbs = s.weddingAbs || null;
+  s.cellarLvl = s.cellarLvl || 0;
+  s.town = s.town || { given: {}, done: {} };
+  s.mail = s.mail || []; s.treasure = s.treasure || null; s.event = s.event || null;
+  s.achievements = s.achievements || {}; s.tally = s.tally || {};
   if (s.flags.water !== undefined && s.flags.water > 20 + (s.tools.can || 0) * 10) s.flags.water = 20 + (s.tools.can || 0) * 10;
   return s;
 }
@@ -94,6 +110,7 @@ export function newState(name: string, farm: string, look: Look, farmType = 'sta
     spouse: null, weddingDay: null, weddingDate: null, weddingAbs: null, boat: false, diveGear: false, speedUntil: 0,
     recipes: ['fried_egg', 'baked_potato', 'salad'], museum: [],
     stories: {}, gossip: [], children: [], fishCaught: {}, pins: [], saveSlot: slot,
+    cellarLvl: 0, town: { given: {}, done: {} }, mail: [], treasure: null, event: null, achievements: {}, tally: {},
   } as SaveState);
 }
 
@@ -102,7 +119,10 @@ const KEY = 'driftwood_hollow_save_v1';
 export const SLOTS = 3;
 const slotKey = (n: number) => (n === 1 ? KEY : `${KEY}_slot${n}`);
 const LAST = 'driftwood_hollow_last_slot';
+export const SAVE_HOOKS: ((s: SaveState) => void)[] = [];
 export function saveGame(s: SaveState) {
+  if (s.saveSlot === 0) return true; // a co-op guest's borrowed copy of the host's farm
+  for (const h of SAVE_HOOKS) try { h(s); } catch {}
   try { localStorage.setItem(slotKey(s.saveSlot || 1), JSON.stringify(s)); localStorage.setItem(LAST, String(s.saveSlot || 1)); return true; } catch { return false; }
 }
 export function loadSlot(n: number): SaveState | null { try { const t = localStorage.getItem(slotKey(n)); return t ? { ...JSON.parse(t), saveSlot: n } : null; } catch { return null; } }

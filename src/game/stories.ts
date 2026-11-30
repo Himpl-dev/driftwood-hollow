@@ -198,6 +198,14 @@ const GOSSIP: Record<string, string[]> = {
   flower_show: ["You beat Marjorie at flowers! Nobody beats Marjorie at flowers!"],
   baby: ['A little one at the farm! Congratulations! If they need a babysitter, I know a beetle.'],
   legend: ['You caught a legendary fish! Goldie\'s pretending she\'s not jealous.'],
+  project_pier: ['The new pier is wonderful! I walked to the end and back twice. My feet are very proud.'],
+  project_library: ["A library! I've already borrowed six books. I've read none of them. That's how libraries work, right?"],
+  project_bandstand: ['Did you hear Desmond on the new bandstand? He played for three hours. Pippa had to unplug him.'],
+  election: ['What an election! The most excitement this town has had since the goose incident.', 'I voted! I won\'t say who for. ...It was the one with the moustache. Or not.'],
+  sunken: ['A whole CITY under the mountain?! Hob says he "always knew". He did not always know.'],
+  vault: ["You found the Founder's own vault! Bramble wants to put your portrait next to Greeb's. Slightly lower."],
+  serpent: ['They say a sea serpent follows your boat now! Silas is calling it "the best thing that ever happened to tourism".'],
+  treasure: ['Someone saw you digging up a treasure chest! Is it pirate gold? Tell me it\'s pirate gold.'],
 };
 export function addGossip(g: Game, key: string) { g.s.gossip = (g.s.gossip || []).filter((x: any) => x.key !== key); g.s.gossip.push({ key, day: absDay(g.s) }); }
 /** Maybe returns a gossip line for this villager (first chat of the day, recent news only). */
@@ -242,13 +250,17 @@ export function maybeEncounter(g: Game) {
   }
 }
 /** Plays a short scene: each line spoken by a villager, with their portrait and expression. */
-export function runScene(g: Game, lines: [string, string][], choices?: { label: string; reply: [string, string]; pts: Record<string, number> }[], onDone?: () => void) {
+export function runScene(g: Game, lines: [string, string][], choices?: { label: string; reply: [string, string]; pts: Record<string, number> }[], onDone?: () => void, inScene = false) {
+  // every scene can be skipped (the Skip button): it closes the dialog and carries on as if it had finished
+  let cancelled = false;
+  g.sceneSkip = () => { cancelled = true; g.ui.dialogEl.classList.add('hidden'); g.ui.dopts = {}; if (!inScene) onDone?.(); };
   const step = (i: number) => {
+    if (cancelled) return;
     if (i >= lines.length) {
       if (choices?.length) {
         const [lastWho] = lines[lines.length - 1];
-        g.ui.dialog(NPC_BY_ID[lastWho]?.name || '', 'What do you say?', { portrait: '_', choices: choices.map((c) => ({ label: c.label, fn: () => { for (const [id, p] of Object.entries(c.pts)) g.addPts(id, p); runScene(g, [c.reply], undefined, onDone); } })) });
-      } else onDone?.();
+        g.ui.dialog(NPC_BY_ID[lastWho]?.name || '', 'What do you say?', { portrait: '_', choices: choices.map((c) => ({ label: c.label, fn: () => { for (const [id, p] of Object.entries(c.pts)) g.addPts(id, p); runScene(g, [c.reply], undefined, onDone, inScene); } })) });
+      } else { g.sceneSkip = null; onDone?.(); }
       return;
     }
     const [who, text] = lines[i];

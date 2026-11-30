@@ -30,6 +30,7 @@ export const ENEMY_STATS: Record<string, { hp: number; speed: number; dmg: numbe
   magma: { hp: 14, speed: 40, dmg: 16 },
   shard: { hp: 20, speed: 46, dmg: 20 },
   golem: { hp: 160, speed: 22, dmg: 22 },
+  wisp: { hp: 24, speed: 40, dmg: 18 },
 };
 
 /** Breadth-first path on the tile grid. Returns tile steps (excluding start) or null. */

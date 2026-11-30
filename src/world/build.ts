@@ -207,7 +207,7 @@ export function buildFarm(type = 'standard'): GameMap {
   border(m, r, type === 'forest' ? 5 : 2, ['oak', 'pine', 'maple']);
   if (type === 'forest') scatter(m, r, 14, 3, 13, 66, 51, (x, y) => m.add('stump', x, y, { hp: 10, data: { big: true } }), ok);
   m.edge(69, 26, 69, 28, 'town', 1, 29, 2);
-  m.spot('house_front', 33, 11); m.spot('field', 40, 30); m.spot('porch', 35, 11);
+  m.spot('house_front', 33, 11); m.spot('field', 40, 30); m.spot('porch', 35, 11); m.spot('visit', 35, 13);
   return m;
 }
 
@@ -469,6 +469,22 @@ export function buildInterior(id: string, s: any): GameMap | null {
       m.add('sign', 14, 10, { data: { text: "DUNMORE'S GREENHOUSE\nAnything grows in here, any time of year. Nothing withers.\nNo thriving bonus, though. Plants still like a proper season." } });
       return m;
     }
+    case 'library': {
+      m = room(id, 'Driftwood Library', 14, 10);
+      m.fill(1, 2, 12, 7, T.Carpet);
+      for (let i = 0; i < 6; i++) decor(m, 'libshelf', 1 + i * 2, 2, 2, 1, true, { book: i });
+      decor(m, 'cafetable', 5, 5); decor(m, 'cafetable', 8, 5); decor(m, 'plant', 12, 7); decor(m, 'plant', 1, 7);
+      m.add('sign', 11, 6, { data: { text: 'DRIFTWOOD LIBRARY\nBuilt by the whole town. Read anything you like.\nStory hour with Hazel: Saturdays, 10am.\nPlease do not read aloud to the goose.' } });
+      m.spot('reader', 6, 4); m.spot('kid1', 5, 6); m.spot('kid2', 8, 6);
+      return m;
+    }
+    case 'cellar': {
+      m = room(id, 'Cellar', 14, 9, T.Stone);
+      m.area = 'home';
+      decor(m, 'barrel', 1, 2); decor(m, 'barrel', 12, 2); decor(m, 'crate', 12, 6);
+      m.add('sign', 2, 6, { data: { text: 'THE CELLAR\nCool, dark and perfect for ageing.\nPlace casks here, then fill them with wine, ale, juice, jam or cheese.\nEvery 7 days they gain a quality star.' } });
+      return m;
+    }
     case 'house': return buildHouse(s);
     case 'coop': return buildAnimalHouse('coop', s);
     case 'barn': return buildAnimalHouse('barn', s);
@@ -494,6 +510,12 @@ export function buildHouse(s: any): GameMap {
   if (lvl >= 1) { decor(m, 'stove', w - 5, 2); decor(m, 'counter', w - 4, 2, 2, 1); decor(m, 'window', w - 8, 1, 2, 1, false); }
   if (lvl >= 2) { m.fill(2, h - 6, 6, 4, T.Carpet); decor(m, 'window', 10, 1, 2, 1, false); }
   m.spot('spouse', Math.floor(w / 2) - 2, 4);
+  if (s.cellarLvl) {
+    const cx = w - 2, cy = h - 3;
+    decor(m, 'stairs', cx, cy, 1, 1, false);
+    m.warp(cx, cy, 'cellar', -1, -1, 0);
+    DOORS.cellar = { map: 'house', x: cx - 1, y: cy };
+  }
   m.spot('bed', lvl >= 1 ? 4 : 3, 3);
   for (const f of s.furniture as { id: string; x: number; y: number }[]) {
     const d = ITEMS[f.id]?.furn; if (!d) continue;
@@ -554,6 +576,37 @@ export function decorateFestival(m: GameMap, f: any) {
     const p = nearFree(m, Math.round(c.x + Math.cos(a) * r), Math.round(c.y + Math.sin(a) * r * 0.8), 3);
     if (p && !taken.has(`${p.x},${p.y}`)) { taken.add(`${p.x},${p.y}`); m.spot('fest_' + i, p.x, p.y); }
     else m.spot('fest_' + i, host.x, host.y);
+  }
+}
+
+/** Town projects, the market stall, the election ballot box and other things that change the outdoor maps. */
+export function townExtras(m: GameMap, s: any) {
+  const done = (id: string) => s.town?.done?.[id] !== undefined && ((s.year - 1) * 112 + s.season * 28 + s.day) >= s.town.done[id];
+  const dow = (s.day - 1) % 7;
+  if (m.id === 'town') {
+    m.add('projectboard', 36, 22, { w: 2, h: 1, data: {} });
+    m.spot('soapbox', 43, 24);
+    if (done('bandstand')) {
+      for (let yy = 32; yy <= 34; yy++) for (let xx = 44; xx <= 47; xx++) { const o = m.objAt(xx, yy); if (o && o.kind !== 'building') m.remove(o); }
+      m.add('decor', 44, 32, { w: 4, h: 2, data: { d: 'bandstand', light: true } });
+      m.spot('bandstand', 45, 34); m.spot('bandstand2', 46, 34); m.spot('band_crowd1', 44, 36); m.spot('band_crowd2', 47, 36);
+    }
+    if (done('library')) {
+      const old = m.objs.find((o) => o.kind === 'building' && o.x === 47 && o.y === 50);
+      if (old) m.remove(old);
+      building(m, 47, 50, 6, 4, 'library', 'library');
+    }
+    if (dow === 5) { const p = nearFree(m, 34, 34, 3); if (p && m.free(p.x, p.y, 2, 1)) m.add('stall', p.x, p.y, { w: 2, h: 1, data: {} }); }
+    if (s.season === 2 && s.day >= 8 && s.day <= 20) { const p = nearFree(m, 42, 24, 3); if (p) m.add('ballot', p.x, p.y, { data: {} }); }
+  }
+  if (m.id === 'beach') {
+    if (done('pier')) {
+      for (let y = 21; y <= 37; y++) for (const x of [17, 18]) { const o = m.objAt(x, y); if (o) m.remove(o); m.set(x, y, T.Dock); }
+      m.spot('pier_end', 18, 35); m.meta.pier = { x0: 17, x1: 18, y0: 27 };
+    } else {
+      for (const [x, y] of [[17, 27], [18, 29], [17, 31], [18, 33]]) if (m.get(x, y) !== T.Sand) m.add('decor', x, y, { solid: false, data: { d: 'pierpost' } });
+      if (m.free(17, 24)) sign(m, 17, 24, "The Old Pier. Washed away in the great storm of '62.\nA notice from the Mayor: \"Rebuild it! Donate at the Town Projects board in the square.\"");
+    }
   }
 }
 

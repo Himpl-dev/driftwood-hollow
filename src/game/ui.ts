@@ -15,13 +15,21 @@ import { mountCreator, randomLook } from './creator';
 import * as GD from './guide';
 import { familyOf } from '../data/npcs';
 import type { Look } from '../render/art';
+import { t, LANGS, setLang, getLang } from './i18n';
+import * as ACHV from './achievements';
+import * as AD2 from './adventure2';
+import * as CO from './coop';
+import * as CL from './cloud';
+import * as TW from './town';
+import * as PR from './present';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const HINT = 'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · M map · C calendar · K craft · J journal · R friends · H help · P photo · Esc menu';
 const absDayOf = (s: any) => (s.year - 1) * 112 + s.season * 28 + s.day;
 const WEATHER_ICON: Record<string, string> = { sun: '☀️', rain: '🌧️', storm: '⛈️', snow: '❄️' };
 
-function el(tag: string, cls = '', html = ''): HTMLElement { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
-function esc(s: string) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+export function el(tag: string, cls = '', html = ''): HTMLElement { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
+export function esc(s: string) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
 export interface Choice { label: string; fn?: () => void; disabled?: boolean; }
 interface DialogOpts { face?: { look: Look; key: string }; portrait?: string; choices?: Choice[]; onClose?: () => void; hearts?: number; sub?: string; }
@@ -42,7 +50,7 @@ export class UI {
     this.hud.id = 'hud'; this.bars.id = 'bars'; this.hotbar.id = 'hotbar'; this.toasts.id = 'toasts'; this.itemName.id = 'itemname';
     this.dialogEl.id = 'dialog'; this.panelEl.id = 'panel'; this.fishEl.id = 'fish'; this.summaryEl.id = 'summary'; this.oxyEl.id = 'oxygen';
     this.fader.id = 'fader'; this.hint.id = 'help-hint';
-    this.hint.textContent = 'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · M map · C calendar · K craft · J journal · R friends · H help · Esc menu';
+    this.hint.textContent = t(HINT);
     this.timerEl.id = 'timer'; this.root.appendChild(this.timerEl);
     this.bars.innerHTML = `<div class="box bar" id="hpbar"><span class="lbl">HP</span><div class="fill" style="background:#e05a5a"></div></div><div class="box bar"><span class="lbl">E</span><div class="fill" style="background:#5ac04a"></div></div>`;
     this.oxyEl.innerHTML = `<div class="fill"></div>`;
@@ -78,7 +86,7 @@ export class UI {
   updateHUD() {
     const s = this.g.s;
     const dow = DAYS[(s.day - 1) % 7];
-    this.hud.innerHTML = `<div class="row date"><span>${dow} ${s.day}</span><span>${SEASONS[s.season]}, Y${s.year}</span></div>
+    this.hud.innerHTML = `<div class="row date"><span>${t(dow)} ${s.day}</span><span>${t(SEASONS[s.season])}, Y${s.year}</span></div>
       <div class="row"><span class="time">${fmtTime(s.time)}</span><span style="font-size:22px">${WEATHER_ICON[s.weather]}</span></div>
       <div class="row"><span class="gold">${s.gold.toLocaleString()}g</span></div>
       <div class="loc">${esc(this.g.map?.name || '')}</div>${this.todayLine()}`;
@@ -151,7 +159,7 @@ export class UI {
     const portrait = this.face ? portraitURL(this.face.look, this.face.key, this.pageExpr[this.page] || 'neutral') : o.portrait === '_' ? undefined : o.portrait;
     if (portrait) h += `<div class="portrait"><img src="${portrait}"><div class="who">${esc(this.speaker)}</div>${o.hearts !== undefined ? `<div class="hearts">${'♥'.repeat(o.hearts)}<span style="color:#c9b08a">${'♥'.repeat(Math.max(0, 10 - o.hearts))}</span></div>` : ''}${o.sub ? `<div style="font-size:11px;opacity:.7">${esc(o.sub)}</div>` : ''}</div>`;
     h += `<div style="flex:1">${!portrait && this.speaker ? `<div style="font-weight:bold;margin-bottom:4px">${esc(this.speaker)}</div>` : ''}<div class="text">${esc(txt.slice(0, Math.floor(this.shown)))}</div><div class="choices"></div></div>`;
-    if (!(last && o.choices && full)) h += `<div class="more">${full ? '▼ click / space' : ''}</div>`;
+    if (!(last && o.choices && full)) h += `<div class="more">${full ? t('▼ click / space') : ''}</div>`;
     this.dialogEl.innerHTML = h;
     if (last && full && o.choices) {
       const box = this.dialogEl.querySelector('.choices')!;
@@ -193,7 +201,12 @@ export class UI {
       if (this.shown < txt.length) {
         const before = Math.floor(this.shown);
         this.shown = Math.min(txt.length, this.shown + dt * this.g.settings.text);
-        if (Math.floor(this.shown) !== before) { if (before % 3 === 0) this.g.audio.sfx('talk'); this.renderDialog(); }
+        if (Math.floor(this.shown) !== before) {
+          // villagers "speak" in little voice blips; everyone else gets the classic tick
+          if (this.face && this.g.settings.voice !== false) { if (before % 2 === 0) this.g.audio.speak(this.face.key, txt[before] || '', !!this.face.look.kid); }
+          else if (before % 3 === 0) this.g.audio.sfx('talk');
+          this.renderDialog();
+        }
       }
       const ch = this.dopts.choices;
       const last = this.page === this.pages.length - 1 && this.shown >= txt.length;
@@ -229,7 +242,7 @@ export class UI {
   }
 
   // ---------- Panels ----------
-  private openPanel(kind: string, title: string) {
+  openPanel(kind: string, title: string) {
     this.panelKind = kind;
     this.panelEl.classList.remove('hidden');
     this.panelEl.innerHTML = `<h2><span>${esc(title)}</span><span class="close">✕</span></h2><div class="tabs"></div><div class="body"></div>`;
@@ -428,24 +441,30 @@ export class UI {
       row.insertBefore(inp, row.lastChild); body.appendChild(row);
     };
     const pct = (v: number) => `${Math.round(v * 100)}%`;
-    slider('🎵 Music volume', st.music, 0, 1, 0.05, pct, (v) => (st.music = v));
-    slider('🔊 Sound effects volume', st.sfx, 0, 1, 0.05, pct, (v) => { st.sfx = v; g.audio.sfx('menu'); });
-    slider('💬 Text speed', st.text, 20, 200, 10, (v) => (v >= 200 ? 'Instant' : v < 45 ? 'Slow' : v < 100 ? 'Normal' : 'Fast'), (v) => (st.text = v >= 200 ? 9999 : v));
+    const lr = el('div', 'shoprow'); lr.innerHTML = '<div class="nm">' + t('🌐 Language') + '<small>Menus and interface text. Story dialogue is still in English.</small></div>';
+    const ls = document.createElement('select'); ls.className = 'btn'; ls.id = 'langsel';
+    for (const [k, nm] of LANGS) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if (getLang() === k) o.selected = true; ls.appendChild(o); }
+    ls.onchange = () => { st.lang = ls.value; setLang(ls.value); g.applySettings(); this.hint.textContent = t(HINT); this.openSettings(); };
+    lr.appendChild(ls); body.appendChild(lr);
+    slider(t('🎵 Music volume'), st.music, 0, 1, 0.05, pct, (v) => (st.music = v));
+    slider(t('🔊 Sound effects volume'), st.sfx, 0, 1, 0.05, pct, (v) => { st.sfx = v; g.audio.sfx('menu'); });
+    slider(t('💬 Text speed'), st.text, 20, 200, 10, (v) => t(v >= 200 ? 'Instant' : v < 45 ? 'Slow' : v < 100 ? 'Normal' : 'Fast'), (v) => (st.text = v >= 200 ? 9999 : v));
     const toggle = (label: string, on: boolean, set: (v: boolean) => void, desc = '') => {
       const row = el('div', 'shoprow'); row.innerHTML = `<div class="nm">${label}${desc ? `<small>${desc}</small>` : ''}</div>`;
-      const b = el('button', 'btn', on ? 'On' : 'Off') as HTMLButtonElement;
-      b.onclick = () => { on = !on; set(on); b.textContent = on ? 'On' : 'Off'; g.applySettings(); };
+      const b = el('button', 'btn', on ? t('On') : t('Off')) as HTMLButtonElement;
+      b.onclick = () => { on = !on; set(on); b.textContent = on ? t('On') : t('Off'); g.applySettings(); };
       row.appendChild(b); body.appendChild(row);
     };
-    toggle('⌨️ Show controls hint (top-left)', st.hint, (v) => (st.hint = v));
-    body.appendChild(el('h3', '', '♿ Accessibility'));
-    slider('🔠 Interface size', st.textScale || 1, 0.85, 1.5, 0.05, pct, (v) => (st.textScale = v));
-    const vr = el('div', 'shoprow'); vr.innerHTML = '<div class="nm">🎨 Colour vision<small>Shifts colours so they are easier to tell apart.</small></div>';
+    toggle(t('⌨️ Show controls hint (top-left)'), st.hint, (v) => (st.hint = v));
+    toggle(t('🗣️ Voice blips'), st.voice !== false, (v) => (st.voice = v), 'Villagers babble in little voices while they talk.');
+    body.appendChild(el('h3', '', t('♿ Accessibility')));
+    slider(t('🔠 Interface size'), st.textScale || 1, 0.85, 1.5, 0.05, pct, (v) => (st.textScale = v));
+    const vr = el('div', 'shoprow'); vr.innerHTML = '<div class="nm">' + t('🎨 Colour vision') + '<small>Shifts colours so they are easier to tell apart.</small></div>';
     const sel = document.createElement('select'); sel.className = 'btn';
     for (const [k, nm] of AC.VISION_MODES) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if ((st.vision || 'none') === k) o.selected = true; sel.appendChild(o); }
     sel.onchange = () => { st.vision = sel.value; g.applySettings(); };
     vr.appendChild(sel); body.appendChild(vr);
-    toggle('🌿 Relaxed mode', !!st.relaxed, (v) => (st.relaxed = v), 'No energy drain, no fainting at 2am or in the mines. Just farming and friends.');
+    toggle(t('🌿 Relaxed mode'), !!st.relaxed, (v) => (st.relaxed = v), 'No energy drain, no fainting at 2am or in the mines. Just farming and friends.');
     body.appendChild(el('h3', '', '⌨️ Keys & 🎮 controller buttons'));
     body.appendChild(el('div', '', '<small>Click a key or button, then press the new one. Arrow keys always move.</small>'));
     const grid = el('div', 'bindgrid');
@@ -463,7 +482,7 @@ export class UI {
     body.appendChild(grid);
     const reset = el('button', 'btn', 'Reset all bindings') as HTMLButtonElement; reset.onclick = () => { st.keys = {}; st.pad = {}; g.applySettings(); this.openSettings(); };
     body.appendChild(reset);
-    body.appendChild(el('h3', '', '💾 Save'));
+    body.appendChild(el('h3', '', t('💾 Save')));
     const sv = el('div'); sv.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
     const b1 = el('button', 'btn', '📋 Copy save code') as HTMLButtonElement;
     b1.onclick = () => this.showSaveCode(saveToCode(g.s));
@@ -471,7 +490,60 @@ export class UI {
     b2.onclick = () => this.downloadSave(g.s);
     sv.append(b1, b2); body.appendChild(sv);
     body.appendChild(el('div', '', '<small>Your game saves automatically when you sleep. A save code lets you move your farm to another device: copy it here, then paste it on the title screen there (Load game → Import).</small>'));
+    // cloud sync
+    body.appendChild(el('h3', '', t('☁️ Cloud save')));
+    const cs = CL.cloud;
+    const cr = el('div', 'note');
+    cr.innerHTML = `<b>Linked save file</b>: ${cs.linked ? `<b>${esc(cs.name)}</b>${cs.needsPermission ? ' <span class="tag">click "Save there now" to reconnect</span>' : ''}${cs.lastSync ? ` · last saved ${cs.lastSync}` : ''}` : 'none'}<br><small>Pick a save file inside a folder your cloud drive syncs (OneDrive, Dropbox, Google Drive, iCloud Drive). The game writes to it every night, so your farm follows you to any computer.${CL.fileSupported() ? '' : " <b>This browser can't link files</b> (it needs Chrome or Edge on a computer)."}</small>`;
+    const crow = el('div'); crow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px';
+    const lk = el('button', 'btn', cs.linked ? '🔗 Link a different file' : '🔗 Link a save file') as HTMLButtonElement; lk.disabled = !CL.fileSupported();
+    lk.onclick = () => { CL.linkFile(g).then(() => this.openSettings()); };
+    const now = el('button', 'btn', '⬆ Save there now') as HTMLButtonElement; now.disabled = !cs.linked && !cs.url;
+    now.onclick = () => { CL.push(g.s, true).then(() => { this.toast(cs.needsPermission ? 'The browser needs permission to write the file.' : '☁️ Saved to the cloud.'); this.openSettings(); }); };
+    crow.append(lk, now);
+    if (cs.linked) { const ul = el('button', 'btn', 'Unlink') as HTMLButtonElement; ul.onclick = () => { CL.unlink().then(() => this.openSettings()); }; crow.appendChild(ul); }
+    cr.appendChild(crow);
+    const ur = el('div'); ur.style.cssText = 'margin-top:8px';
+    ur.innerHTML = '<b>Sync URL</b> <small>(advanced: your own server, such as tools/sync-server.mjs. Leave blank to turn it off.)</small>';
+    const uin = document.createElement('input'); uin.className = 'promptin'; uin.style.width = '100%'; uin.placeholder = 'http://my-computer:8787/save/my-farm'; uin.value = st.syncUrl || '';
+    uin.onkeydown = (e) => e.stopPropagation();
+    uin.onchange = () => { st.syncUrl = uin.value.trim(); cs.url = st.syncUrl; g.applySettings(); this.toast(st.syncUrl ? 'Sync URL saved. Your farm uploads there every time it saves.' : 'Sync URL cleared.'); };
+    ur.appendChild(uin); cr.appendChild(ur);
+    body.appendChild(cr);
+    if ((window as any).__installPrompt) { const ib = el('button', 'btn', '📲 Install Driftwood Hollow as an app') as HTMLButtonElement; ib.onclick = () => { (window as any).__installPrompt.prompt(); (window as any).__installPrompt = null; }; body.appendChild(ib); }
   }
+
+  // ---------- Co-op ----------
+  openCoop() {
+    const g = this.g, c = g.coop;
+    const body = this.openPanel('coop', '🤝 Co-op');
+    body.appendChild(el('div', 'note', 'Invite a friend to farm with you. You connect directly, browser to browser: send them an invite code (by message, email, anything) and they send back a reply code. Your farm, greenhouse, cellar and gold are shared, and each of you keeps your own backpack. You (the host) end the day by going to bed.'));
+    if (c?.open) {
+      body.appendChild(el('div', 'note', `✅ Connected with <b>${esc(c.peers[0]?.name || 'your friend')}</b> (you are the ${c.role}).`));
+      const msg = document.createElement('input'); msg.className = 'promptin'; msg.placeholder = 'Say something...';
+      msg.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && msg.value.trim()) { CO.say(g, msg.value.trim()); this.toast('💬 Sent.'); msg.value = ''; } };
+      body.appendChild(msg);
+      const lv = el('button', 'btn', 'End co-op session') as HTMLButtonElement; lv.onclick = () => { const guest = c.role === 'guest'; CO.close(g); this.closePanel(); if (guest) location.reload(); };
+      body.appendChild(lv);
+      return;
+    }
+    if (CO.isGuest(g)) return;
+    const st = el('div', 'note', c?.status || 'Not connected.'); st.id = 'coopstatus'; body.appendChild(st);
+    const inv = document.createElement('textarea'); inv.className = 'codebox'; inv.id = 'coopinvite'; inv.readOnly = true; inv.placeholder = 'Your invite code appears here';
+    const rep2 = document.createElement('textarea'); rep2.className = 'codebox'; rep2.id = 'coopreply'; rep2.placeholder = "Paste your friend's reply code here";
+    rep2.onkeydown = (e) => e.stopPropagation();
+    const hb = el('button', 'btn', '1. Create invite code') as HTMLButtonElement; hb.id = 'coophost';
+    hb.onclick = async () => {
+      hb.disabled = true; st.textContent = 'Preparing...';
+      const code = await CO.host(g);
+      g.coop!.onStatus = (s) => { st.textContent = s; if (g.coop?.open) setTimeout(() => { if (this.panelKind === 'coop') this.openCoop(); }, 400); };
+      inv.value = code; inv.select(); navigator.clipboard?.writeText(code).catch(() => {}); st.textContent = g.coop!.status;
+    };
+    const cb = el('button', 'btn', '2. Connect') as HTMLButtonElement; cb.id = 'coopconnect';
+    cb.onclick = () => { if (!rep2.value.trim()) { this.toast('Paste the reply code first.'); return; } CO.acceptReply(g, rep2.value).catch(() => this.toast("That reply code didn't work. Try again.")); };
+    body.append(hb, inv, rep2, cb);
+  }
+
 
   showSaveCode(code: string) {
     const body = this.openPanel('code', '📋 Save code');
@@ -604,6 +676,9 @@ export class UI {
         if (e.id === 'boat') return { name: 'Sailboat', desc: s.boat ? 'Yours! It\'s moored at the end of the dock.' : 'Sail to the outer isles from the beach dock. New islands every day!', price: e.price, icon: 'driftwood', disabled: s.boat || s.gold < e.price };
         if (e.id === 'divegear') return { name: 'Diving Gear', desc: s.diveGear ? 'You own it. Look for bubbles in the water.' : 'Dive at bubbling spots to explore the seabed.', price: e.price, icon: 'pearl', disabled: s.diveGear || s.gold < e.price };
         if (e.id === 'backpack') return { name: 'Big Backpack', desc: 'Upgrade to 36 inventory slots.', price: e.price, icon: 'fiber', disabled: s.gold < e.price };
+        if (e.id === 'farmhand') return s.flags.farmhand
+          ? { name: 'Gus the Farmhand (hired)', desc: 'Gus waters your crops and pulls weeds every morning. You pay him 300g each Monday. Interact again to let him go.', price: 0, icon: 'can', btn: 'Let go' }
+          : { name: 'Hire Gus the Farmhand', desc: 'Gus waters every crop on your farm and in your greenhouse each morning, and pulls a few weeds. 300g now, then 300g every Monday.', price: e.price, icon: 'can', disabled: s.gold < e.price, btn: 'Hire' };
         if (e.id === 'beekit') {
           const hh = hearts(s.rel.farley?.pts || 0);
           if (s.flags.beekeeping) return { name: 'Beekeeping Kit', desc: 'You own it. Bertram at Oakhart Builds can now build you Bee Houses.', price: 0, icon: 'beehive', disabled: true, btn: 'Owned' };
@@ -735,6 +810,21 @@ export class UI {
     if (s.flags.lanternQuest && !s.flags.lanternReturned) add(`🏮 <b>Hob's Lantern:</b> "Under the lone stone by the lake, on the sunrise side." ${s.flags.lanternFound ? 'Found! Return it to Hob.' : ''}`);
     if (s.flags.greebRead && !s.flags.greebDone) add(`🎩 <b>The Founder's Riddle:</b> "Bring me that which is a fruit, yet sits in a salad." — Statue of Founder Greeb`);
     if (s.flags.grottoHint && !s.flags.opened_grotto) add('💧 <b>Behind the Falls:</b> The rock beside the forest waterfall looks oddly smooth...');
+    body.appendChild(el('h3', '', 'Around Town'));
+    for (const p of TW.PROJECTS) {
+      const d = s.town.done[p.id];
+      add(`${p.icon} <b>${esc(p.name)}</b>: ${d === undefined ? 'needs donations at the Town Projects board in the square' : TW.projectDone(s, p.id) ? 'built ✓' : 'under construction'}`);
+    }
+    if (TW.campaignOn(s)) add(`🗳️ <b>Election!</b> ${s.flags.voted === s.year ? 'You have voted.' : 'Vote at the ballot box in the square before Autumn 21.'}`);
+    if (s.flags.mayor) add(`🎩 Current mayor: <b>${esc(NPC_BY_ID[s.flags.mayor].name)}</b>`);
+    if (s.treasure) add(`🗺️ <b>Treasure map:</b> ${esc(s.treasure.hint)}`);
+    if (s.event) add(esc(AD2.eventNote(s) || ''));
+    if (s.flags.serpentFriend) add(`🐉 <b>${esc(s.flags.serpentName || 'Your sea serpent')}</b> follows your boat and brings you treasures.`);
+    else if (s.flags.serpentFed) add(`🐉 The sea serpent has eaten ${s.flags.serpentFed}/3 of your fish. Feed it again on another day.`);
+    if (s.mail.length) add(`✉️ ${s.mail.length} letter${s.mail.length > 1 ? 's' : ''} waiting in your mailbox.`);
+    const cb = el('button', 'btn', '✨ Creature journal') as HTMLButtonElement; cb.onclick = () => AD2.openCreatureJournal(this.g);
+    const ab = el('button', 'btn', '🏆 Achievements') as HTMLButtonElement; ab.onclick = () => ACHV.openAchievements(this.g);
+    body.append(cb, ab);
     body.appendChild(el('h3', '', 'Secret Creatures'));
     for (const [id, c] of Object.entries(CREATURES)) {
       if (s.creatures[id]) add(`✨ <b>${c.name}</b> — befriended! <small>${c.perk}</small>`);
@@ -762,6 +852,11 @@ export class UI {
       <div class="note"><b>Growing your farm</b><br>Restore Dunmore's greenhouse (Bertram) to grow anything, any season. Plant fruit trees (Pippa) and give them room. Craft machines (K): jars, kegs, cheese presses, looms and mayonnaise machines turn produce into artisan goods, and storage chests keep things tidy. Beekeeping comes later: buy a kit from Farley once you are friends, and Bertram builds the bee houses.</div>
       <div class="note"><b>People</b><br>A ❗ over someone's head means they have a story for you. Big multi-step jobs appear on the notice board. Villagers gossip about what you get up to, and sometimes you'll stumble into little scenes around town.</div>
       <div class="note"><b>Adventure</b><br>The mines go deep: Frozen Caves (15+), Lava Caverns (30+), Crystal Grottoes (45+) and the Stone King on floor 50. Repair the mine carts to travel fast. Out at sea, the island chain remembers you, and four map fragments lead to Skull Rock. On Midsummer night a hidden island appears. Fog rolls in some days, so follow the lighthouse home. Catch butterflies and fireflies with a bug net, and visit the owl in the forest at night for riddles.</div>
+      <div class="note"><b>Soil, pests & hybrids</b><br>Your farm has sandy, clay and loam patches (the soil tint shows which). Root crops love sand, cabbages and grains love clay, and berries and flowers love loam. Garden Lime from Pippa turns soil into loam. Pests (aphids in dry weather, slugs after rain) stop crops growing: pick them off by interacting, or craft a Ladybird Hotel or Toad Pond. Grow certain crops side by side and they may cross-pollinate into a new hybrid seed.</div>
+      <div class="note"><b>Orchards, cellars & automation</b><br>Trellises help regrowing crops. Use a different sapling on a grown fruit tree to graft it, so it fruits in two seasons. Bertram can dig a cellar where casks age wine, ale, juice, jam and cheese up to iridium quality. A hopper between a chest and machines refills and empties them overnight. Hire Gus at Oakhart Builds (300g a week) to water every morning.</div>
+      <div class="note"><b>Town life</b><br>Donate to Town Projects in the square to rebuild the pier, open a library or restore the bandstand. Run your own market stall on Saturdays and haggle with customers. Friends visit your farm at weekends and notice your decorations. Letters arrive in your mailbox (a red flag means post). Every autumn there's a mayoral election: vote at the ballot box.</div>
+      <div class="note"><b>More adventure</b><br>Below the Stone King lies the Sunken City (floors 51-60): read each tablet and step on the symbol plates in the right order. Feed the sea serpent three fish on three days and it becomes your friend. Treasure maps (from fishing, the serpent and Fennick) lead to buried chests. Watch for aurora nights and heatwaves. Pets have adventures. Each secret creature can evolve: see the Creature Journal.</div>
+      <div class="note"><b>Photo mode, co-op & more</b><br>Press P for photo mode: hide the interface, look around with WASD, pick a filter and save a picture. Co-op (Menu) lets a friend join your farm by swapping codes. In Settings you can change the language, link a cloud save file, and install the game as an app.</div>
       <div class="note"><b>Museum</b><br>Dig up wriggling spots with your hoe to find artifacts, and collect minerals in the mines. Donate them at the museum in town (east of the square) for rewards.</div>
       <div class="note"><b>Farming</b><br>Clear debris (axe for trees and stumps, pickaxe for rocks, scythe for weeds). Till soil with the hoe, plant seeds, and water every day. Rain waters for you. Harvest with E or the scythe. Put produce in the shipping bin by your house. It sells overnight.</div>
       <div class="note"><b>The right tool for the job</b><br>Big stumps need a Copper axe. Iron ore needs a Copper pickaxe, and gold and gems need Iron. Milk cows and goats with the Milk Pail. Shear sheep with Shears. Rowan at the Ember Forge upgrades tools with 5 ore and some coin.</div>
@@ -771,20 +866,24 @@ export class UI {
   }
 
   openMenu() {
-    this.dialog('', 'Paused', {
+    this.dialog('', t('Paused'), {
       choices: [
-        { label: 'Resume' },
-        { label: 'Backpack (I)', fn: () => this.openInventory() },
-        { label: 'Town map (M)', fn: () => this.openMap() },
-        { label: 'Calendar (C)', fn: () => this.openCalendar() },
-        { label: 'Crafting (K)', fn: () => this.openCrafting() },
-        { label: 'Journal (J)', fn: () => this.openJournal() },
-        { label: 'Fish encyclopedia', fn: () => this.openFishDex() },
-        { label: 'Relationships (R)', fn: () => this.openRelationships() },
-        { label: 'How to play (H)', fn: () => this.openHelp() },
-        { label: 'Settings', fn: () => this.openSettings() },
-        { label: this.g.audio.muted ? 'Unmute sound' : 'Mute sound', fn: () => this.g.audio.setMuted(!this.g.audio.muted) },
-        { label: 'Quit to title (progress saves when you sleep)', fn: () => location.reload() },
+        { label: t('Resume') },
+        { label: t('Backpack (I)'), fn: () => this.openInventory() },
+        { label: t('Town map (M)'), fn: () => this.openMap() },
+        { label: t('Calendar (C)'), fn: () => this.openCalendar() },
+        { label: t('Crafting (K)'), fn: () => this.openCrafting() },
+        { label: t('Journal (J)'), fn: () => this.openJournal() },
+        { label: t('Fish encyclopedia'), fn: () => this.openFishDex() },
+        { label: t('Creature journal'), fn: () => AD2.openCreatureJournal(this.g) },
+        { label: t('Achievements'), fn: () => ACHV.openAchievements(this.g) },
+        { label: t('Relationships (R)'), fn: () => this.openRelationships() },
+        { label: t('Photo mode (P)'), fn: () => PR.togglePhoto(this.g) },
+        { label: t('Co-op (play with a friend)'), fn: () => this.openCoop() },
+        { label: t('How to play (H)'), fn: () => this.openHelp() },
+        { label: t('Settings'), fn: () => this.openSettings() },
+        { label: this.g.audio.muted ? t('Unmute sound') : t('Mute sound'), fn: () => this.g.audio.setMuted(!this.g.audio.muted) },
+        { label: t('Quit to title (progress saves when you sleep)'), fn: () => { CO.close(this.g); location.reload(); } },
       ],
     });
   }
@@ -801,7 +900,7 @@ export class UI {
   // ---------- Day summary ----------
   showSummary(title: string, lines: string[], total: number, cb: () => void) {
     this.summaryEl.classList.remove('hidden');
-    this.summaryEl.innerHTML = `<h2 style="margin:0 0 8px">${esc(title)}</h2>${lines.map((l) => `<div>${l}</div>`).join('')}<div style="margin-top:10px;font-weight:bold;font-size:20px;color:#9a6a10">${total ? `Earned: ${total.toLocaleString()}g` : ''}</div><div style="margin-top:12px"><button class="btn">Continue ▶</button></div>`;
+    this.summaryEl.innerHTML = `<h2 style="margin:0 0 8px">${esc(title)}</h2>${lines.map((l) => `<div>${l}</div>`).join('')}<div style="margin-top:10px;font-weight:bold;font-size:20px;color:#9a6a10">${total ? `${t('Earned')}: ${total.toLocaleString()}g` : ''}</div><div style="margin-top:12px"><button class="btn">${t('Continue ▶')}</button></div>`;
     (this.summaryEl.querySelector('button') as HTMLButtonElement).onclick = () => { this.summaryEl.classList.add('hidden'); cb(); };
   }
 
@@ -831,76 +930,133 @@ export class UI {
 
   // ---------- Title ----------
   showTitle(onNew: (name: string, farm: string, look: Look, fav: string, farmType: string, slot: number) => void, onContinue: (s?: SaveState) => void) {
-    const t = el('div'); t.id = 'title';
-    this.root.appendChild(t);
+    const t2 = el('div'); t2.id = 'title';
+    this.root.appendChild(t2);
     let newSlot = 1, farmType = 'standard';
     const menu = () => {
       const logo = (word: string, off: number) => [...word].map((ch, i) => `<span style="animation-delay:${((i + off) * 0.09).toFixed(2)}s, ${(0.3 + (i + off) * 0.05).toFixed(2)}s">${ch}</span>`).join('');
-      t.className = 'menu';
-      t.innerHTML = `<h1 class="logo"><span class="word">${logo('Driftwood', 0)}</span> <span class="word">${logo('Hollow', 10)}</span></h1>
-        <div class="sub">A new life, one train ride away.</div>
+      t2.className = 'menu';
+      t2.innerHTML = `<h1 class="logo"><span class="word">${logo('Driftwood', 0)}</span> <span class="word">${logo('Hollow', 10)}</span></h1>
+        <div class="sub">${t('A new life, one train ride away.')}</div>
         <div class="box menu-box">
-          ${hasSave() ? '<button class="btn big" id="cont">▶ Continue</button><button class="btn big" id="load">📂 Load game</button>' : ''}
-          <button class="btn big" id="newg">🚂 New Game</button>
-          <button class="btn" id="mods" style="text-align:center">🧩 Mods${AC.installedMods().length ? ` (${AC.installedMods().length})` : ''}</button>
-          <small style="opacity:.7;text-align:center">Best with sound on 🔊 · click anywhere to start the music</small>
+          ${hasSave() ? `<button class="btn big" id="cont">${t('▶ Continue')}</button><button class="btn big" id="load">${t('📂 Load game')}</button>` : ''}
+          <button class="btn big" id="newg">${t('🚂 New Game')}</button>
+          <div style="display:flex;gap:6px"><button class="btn" id="join" style="flex:1;text-align:center">${t("🤝 Join a friend's farm")}</button><button class="btn" id="cloudload" style="flex:1;text-align:center">${t('☁️ Load from cloud')}</button></div>
+          <div style="display:flex;gap:6px"><button class="btn" id="mods" style="flex:1;text-align:center">${t('🧩 Mods')}${AC.installedMods().length ? ` (${AC.installedMods().length})` : ''}</button><select class="btn" id="tlang" style="flex:1">${LANGS.map(([k, n]) => `<option value="${k}"${getLang() === k ? ' selected' : ''}>🌐 ${n}</option>`).join('')}</select></div>
+          <small style="opacity:.7;text-align:center">${t('Best with sound on 🔊 · click anywhere to start the music')}</small>
         </div>
         <div id="season-label"></div>
-        <div class="credit">Made with love, code, and not a single image file.</div>`;
-      (t.querySelector('#newg') as HTMLElement).onclick = () => slots(true);
-      (t.querySelector('#mods') as HTMLElement).onclick = mods;
-      const c = t.querySelector('#cont') as HTMLElement | null;
-      if (c) c.onclick = () => { t.remove(); onContinue(); };
-      const l = t.querySelector('#load') as HTMLElement | null;
+        <div class="credit">${t('Made with love, code, and not a single image file.')}</div>`;
+      (t2.querySelector('#join') as HTMLElement).onclick = joinScreen;
+      (t2.querySelector('#cloudload') as HTMLElement).onclick = cloudLoad;
+      (t2.querySelector('#tlang') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; this.g.settings.lang = v; setLang(v); this.g.applySettings(); this.hint.textContent = t(HINT); menu(); };
+
+      (t2.querySelector('#newg') as HTMLElement).onclick = () => slots(true);
+      (t2.querySelector('#mods') as HTMLElement).onclick = mods;
+      const c = t2.querySelector('#cont') as HTMLElement | null;
+      if (c) c.onclick = () => { t2.remove(); onContinue(); };
+      const l = t2.querySelector('#load') as HTMLElement | null;
       if (l) l.onclick = () => slots(false);
     };
     /** Save slot picker. forNew: choose a slot for a new game; otherwise load / manage saves. */
     const slots = (forNew: boolean) => {
-      t.className = 'creating';
+      t2.className = 'creating';
       const rows = Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) => {
         const sm = slotSummary(n);
         return `<div class="slotrow">${sm ? `<img src="${portraitURL(sm.look, 'slot' + n)}"><div class="nm"><b>${esc(sm.name)}</b> · ${esc(sm.farm)}<br><small>${SEASONS[sm.season]} ${sm.day}, Year ${sm.year} · ${sm.gold.toLocaleString()}g</small></div>` : `<div class="nm"><i>Empty slot ${n}</i></div>`}
           <div class="slotbtns">${forNew ? `<button class="btn" data-a="new" data-n="${n}">${sm ? 'Overwrite' : 'Start here'}</button>` : sm ? `<button class="btn" data-a="load" data-n="${n}">Load</button><button class="btn" data-a="code" data-n="${n}">📋 Code</button><button class="btn" data-a="file" data-n="${n}">⬇ File</button><button class="btn" data-a="del" data-n="${n}">🗑</button>` : ''}</div></div>`;
       }).join('');
-      t.innerHTML = `<h1 style="font-size:40px">${forNew ? 'Choose a save slot' : 'Load game'}</h1><div class="box cr-box">${rows}
+      t2.innerHTML = `<h1 style="font-size:40px">${forNew ? 'Choose a save slot' : 'Load game'}</h1><div class="box cr-box">${rows}
         ${forNew ? '' : `<div class="note"><b>Import a save</b> (from another device or a backup)<br><textarea id="imp" class="codebox" placeholder="Paste a save code here"></textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="impcode">Import code</button><label class="btn">Import file<input type="file" id="impfile" accept=".json" hidden></label></div></div>`}
         <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
-      (t.querySelector('#back') as HTMLElement).onclick = menu;
-      t.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.onclick = () => {
+      (t2.querySelector('#back') as HTMLElement).onclick = menu;
+      t2.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.onclick = () => {
         const n = +b.dataset.n!, a = b.dataset.a!;
         if (a === 'new') { if (slotSummary(n) && b.textContent !== 'Click again to confirm') { b.textContent = 'Click again to confirm'; return; } newSlot = n; create(); }
-        if (a === 'load') { const s = loadSlot(n); if (s) { t.remove(); onContinue(s); } }
+        if (a === 'load') { const s = loadSlot(n); if (s) { t2.remove(); onContinue(s); } }
         if (a === 'del') { if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; } deleteSlot(n); slots(false); }
-        if (a === 'code') { const s = loadSlot(n); if (s) { const ta = t.querySelector('#imp') as HTMLTextAreaElement; ta.value = saveToCode(s); ta.select(); navigator.clipboard?.writeText(ta.value).catch(() => {}); this.toast('Save code copied (and shown below).'); } }
+        if (a === 'code') { const s = loadSlot(n); if (s) { const ta = t2.querySelector('#imp') as HTMLTextAreaElement; ta.value = saveToCode(s); ta.select(); navigator.clipboard?.writeText(ta.value).catch(() => {}); this.toast('Save code copied (and shown below).'); } }
         if (a === 'file') { const s = loadSlot(n); if (s) this.downloadSave(s); }
       });
       const importSave = (s: SaveState | null) => {
         if (!s) { this.toast("That doesn't look like a Driftwood Hollow save."); return; }
         const n = firstEmptySlot() || 3; writeSlot(n, s); this.toast(`Imported ${s.name}'s farm into slot ${n}.`); slots(false);
       };
-      const ic = t.querySelector('#impcode') as HTMLElement | null; if (ic) ic.onclick = () => importSave(codeToSave((t.querySelector('#imp') as HTMLTextAreaElement).value));
-      const ifl = t.querySelector('#impfile') as HTMLInputElement | null;
+      const ic = t2.querySelector('#impcode') as HTMLElement | null; if (ic) ic.onclick = () => importSave(codeToSave((t2.querySelector('#imp') as HTMLTextAreaElement).value));
+      const ifl = t2.querySelector('#impfile') as HTMLInputElement | null;
       if (ifl) ifl.onchange = () => { const f = ifl.files?.[0]; if (!f) return; f.text().then((txt) => importSave(codeToSave(txt))); };
     };
     const mods = () => {
-      t.className = 'creating';
+      t2.className = 'creating';
       const list = AC.installedMods();
-      t.innerHTML = `<h1 style="font-size:40px">🧩 Mods</h1><div class="box cr-box">
-        <div class="note">Mods are JSON files that add crops, items, fish, villagers and dialogue. See <b>mods/example-mod.json</b> and the README for the format. Changes apply the next time the game loads.</div>
+      t2.innerHTML = `<h1 style="font-size:40px">🧩 Mods</h1><div class="box cr-box">
+        <div class="note">Mods are JSON files that add crops, items, fish, villagers, dialogue, quests, heart events and translations. See the README for the format. Changes apply the next time the game loads.</div>
+        <h3>Installed</h3>
         ${list.length ? list.map((m: any, i: number) => `<div class="slotrow"><div class="nm"><b>${esc(m.name || 'Untitled mod')}</b><br><small>${[m.crops?.length && `${m.crops.length} crops`, m.items?.length && `${m.items.length} items`, m.fish?.length && `${m.fish.length} fish`, m.villagers?.length && `${m.villagers.length} villagers`].filter(Boolean).join(' · ') || 'dialogue'}</small></div><button class="btn" data-del="${i}">Remove</button></div>`).join('') : '<p><i>No mods installed.</i></p>'}
         ${this.g.modLog.length ? `<small>${this.g.modLog.map(esc).join('<br>')}</small>` : ''}
         <div style="display:flex;gap:8px;margin-top:8px"><label class="btn">➕ Install mod file<input type="file" id="modfile" accept=".json" hidden></label><button class="btn" id="reload">🔄 Reload to apply</button></div>
+        <h3>Browse mods</h3>
+        <div id="modcat">${AC.bundledMods().map(({ file, mod }) => `<div class="slotrow"><div class="nm"><b>${esc(mod.name || file)}</b><br><small>${esc(mod.description || '')}</small></div><button class="btn" data-inst="${esc(file)}">${list.some((m: any) => m.name === mod.name) ? 'Installed ✓' : 'Install'}</button></div>`).join('')}</div>
+        <div class="note"><b>Community catalogue</b> <small>Any web address that lists mods as { "mods": [{ "name", "description", "url" }] }.</small><br>
+          <input id="caturl" class="promptin" style="width:70%" placeholder="https://example.com/driftwood-mods.json" value="${esc(this.g.settings.modCatalog || '')}"> <button class="btn" id="catload">Browse</button><div id="catlist"></div></div>
         <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
-      (t.querySelector('#back') as HTMLElement).onclick = menu;
-      (t.querySelector('#reload') as HTMLElement).onclick = () => location.reload();
-      t.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.onclick = () => { const l2 = AC.installedMods(); l2.splice(+b.dataset.del!, 1); AC.saveMods(l2); mods(); });
-      const mf = t.querySelector('#modfile') as HTMLInputElement;
+      (t2.querySelector('#back') as HTMLElement).onclick = menu;
+      (t2.querySelector('#reload') as HTMLElement).onclick = () => location.reload();
+      t2.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.onclick = () => { const l2 = AC.installedMods(); l2.splice(+b.dataset.del!, 1); AC.saveMods(l2); mods(); });
+      t2.querySelectorAll<HTMLButtonElement>('[data-inst]').forEach((b) => b.onclick = () => { const m = AC.bundledMods().find((x) => x.file === b.dataset.inst); if (m) { AC.installMod(m.mod); this.toast(`Installed "${m.mod.name}". Reload to apply.`); mods(); } });
+      const ci = t2.querySelector('#caturl') as HTMLInputElement; ci.onkeydown = (e) => e.stopPropagation();
+      (t2.querySelector('#catload') as HTMLElement).onclick = async () => {
+        const box = t2.querySelector('#catlist') as HTMLElement; const url = ci.value.trim(); if (!url) return;
+        this.g.settings.modCatalog = url; this.g.applySettings(); box.textContent = 'Loading...';
+        try {
+          const cat = await AC.remoteCatalog(url);
+          box.innerHTML = cat.map((m, i) => `<div class="slotrow"><div class="nm"><b>${esc(m.name)}</b><br><small>${esc(m.description || '')}</small></div><button class="btn" data-r="${i}">Install</button></div>`).join('') || '<i>No mods listed.</i>';
+          box.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.onclick = async () => { try { const mod = await (await fetch(cat[+b.dataset.r!].url)).json(); AC.installMod(mod); this.toast(`Installed "${mod.name}". Reload to apply.`); mods(); } catch { this.toast("Couldn't download that mod."); } });
+        } catch { box.textContent = "Couldn't load that catalogue."; }
+      };
+      const mf = t2.querySelector('#modfile') as HTMLInputElement;
       mf.onchange = () => { const f = mf.files?.[0]; if (!f) return; f.text().then((txt) => { try { const mod = JSON.parse(txt); const l2 = AC.installedMods(); l2.push(mod); AC.saveMods(l2); this.toast(`Installed "${mod.name || f.name}". Reload to apply.`); mods(); } catch { this.toast("That file isn't valid JSON."); } }); };
     };
+    /** Join a friend's farm: paste their invite, send back the reply. */
+    const joinScreen = () => {
+      t2.className = 'creating';
+      let look = randomLook();
+      t2.innerHTML = `<h1 style="font-size:40px">🤝 Join a friend's farm</h1><div class="box cr-box">
+        <div class="note">Your friend opens <b>Menu → Co-op</b> on their farm and sends you an invite code. Paste it below, then send them the reply code. You'll arrive on their farm with your own backpack.</div>
+        <div class="cr-fields"><div><label>Your name</label><input id="jname" maxlength="14" placeholder="Friend"></div></div>
+        <div id="jcreator"></div>
+        <textarea id="jinvite" class="codebox" placeholder="Paste the invite code here"></textarea>
+        <button class="btn" id="jgo">Create reply code</button>
+        <textarea id="jreply" class="codebox" readonly placeholder="Your reply code appears here"></textarea>
+        <div id="jstatus" class="note">Not connected.</div>
+        <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
+      const cr = mountCreator(t2.querySelector('#jcreator') as HTMLElement, look);
+      (t2.querySelector('#back') as HTMLElement).onclick = () => { CO.close(this.g); menu(); };
+      for (const id of ['#jname', '#jinvite']) (t2.querySelector(id) as HTMLElement).onkeydown = (e) => e.stopPropagation();
+      (t2.querySelector('#jgo') as HTMLElement).onclick = async () => {
+        const inv = (t2.querySelector('#jinvite') as HTMLTextAreaElement).value.trim(); if (!inv) return this.toast('Paste the invite code first.');
+        CO.setGuestIdentity((t2.querySelector('#jname') as HTMLInputElement).value.trim() || 'Friend', cr.get());
+        const st = t2.querySelector('#jstatus') as HTMLElement;
+        try {
+          const code = await CO.join(this.g, inv);
+          this.g.coop!.onStatus = (s) => (st.textContent = s);
+          const out = t2.querySelector('#jreply') as HTMLTextAreaElement; out.value = code; out.select(); navigator.clipboard?.writeText(code).catch(() => {});
+          st.textContent = this.g.coop!.status;
+        } catch { st.textContent = "That invite code didn't work. Ask your friend for a fresh one."; }
+      };
+    };
+    /** Load the farm saved in your linked cloud file or sync URL. */
+    const cloudLoad = async () => {
+      const s = await CL.pull();
+      if (!s) { this.toast(CL.fileSupported() ? 'No cloud save linked yet. In game: Settings → Cloud save.' : 'No cloud save found. Set one up in game under Settings → Cloud save.'); return; }
+      const n = s.saveSlot && s.saveSlot <= SLOTS ? s.saveSlot : firstEmptySlot() || 1;
+      writeSlot(n, s); this.toast(`☁️ Loaded ${s.name}'s farm from the cloud.`);
+      t2.remove(); onContinue(loadSlot(n) || s);
+    };
     const create = () => {
-      t.className = 'creating';
-      t.innerHTML = `<h1 style="font-size:44px">Create your character</h1>
+      t2.className = 'creating';
+      t2.innerHTML = `<h1 style="font-size:44px">Create your character</h1>
         <div class="box cr-box">
           <div class="cr-fields">
             <div><label>Your name</label><input id="pname" maxlength="14" placeholder="Farmer" /></div>
@@ -911,14 +1067,14 @@ export class UI {
           <div id="creator"></div>
           <div class="cr-actions"><button class="btn" id="back">◀ Back</button><button class="btn" id="start" style="font-size:20px">🚂 Board the train!</button></div>
         </div>`;
-      const cr = mountCreator(t.querySelector('#creator') as HTMLElement, randomLook());
-      (t.querySelector('#pname') as HTMLInputElement).focus();
-      t.querySelectorAll<HTMLButtonElement>('.ftype').forEach((b) => b.onclick = () => { farmType = b.dataset.ft!; t.querySelectorAll('.ftype').forEach((x) => x.classList.toggle('active', x === b)); });
-      (t.querySelector('#back') as HTMLElement).onclick = menu;
-      (t.querySelector('#start') as HTMLElement).onclick = () => {
-        const v = (id: string) => (t.querySelector('#' + id) as HTMLInputElement).value.trim();
+      const cr = mountCreator(t2.querySelector('#creator') as HTMLElement, randomLook());
+      (t2.querySelector('#pname') as HTMLInputElement).focus();
+      t2.querySelectorAll<HTMLButtonElement>('.ftype').forEach((b) => b.onclick = () => { farmType = b.dataset.ft!; t2.querySelectorAll('.ftype').forEach((x) => x.classList.toggle('active', x === b)); });
+      (t2.querySelector('#back') as HTMLElement).onclick = menu;
+      (t2.querySelector('#start') as HTMLElement).onclick = () => {
+        const v = (id: string) => (t2.querySelector('#' + id) as HTMLInputElement).value.trim();
         const look = cr.get(), name = v('pname'), farm = v('fname'), fav = v('fav');
-        t.remove(); onNew(name, farm, look, fav, farmType, newSlot);
+        t2.remove(); onNew(name, farm, look, fav, farmType, newSlot);
       };
     };
     menu();

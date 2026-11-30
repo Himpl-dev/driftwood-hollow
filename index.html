@@ -159,6 +159,21 @@
   #touch .tbtns { position: fixed; right: 50px; bottom: 200px; display: grid; grid-template-columns: repeat(2, 64px); gap: 8px; z-index: 35; }
   #touch .tbtns button { height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.6); background: rgba(40,30,20,.45); color: #fff; font-weight: bold; touch-action: none; }
   #help-hint { position: fixed; top: 12px; left: 12px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; opacity: .85; }
+  /* scenes, photo mode, projects, achievements, creature journal */
+  #skipbtn { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; font-size: 15px; opacity: .9; }
+  #ui.photo > *:not(#toasts) { display: none !important; }
+  #photobar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 70; padding: 8px 12px; font-size: 14px; max-width: 96vw; }
+  #photobar .pf { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .btn.active { background: #ffcf6a; }
+  .pbar { display: inline-block; width: 90px; height: 8px; background: #d8c09a; border-radius: 4px; vertical-align: middle; overflow: hidden; }
+  .pbar span { display: block; height: 100%; background: #5aa04a; }
+  .pneeds { margin: 6px 0; font-size: 13px; } .pneeds img { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: middle; }
+  .achgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  .achcard { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: #ead3a6; opacity: .55; font-size: 13px; }
+  .achcard.got { opacity: 1; background: #fff3c8; border: 2px solid #e0b040; }
+  .achcard .ai { font-size: 24px; }
+  .dexcard.creature { margin: 6px 0; } .dexcard.creature img { width: 64px; height: 64px; image-rendering: pixelated; }
+  #langsel, #tlang { font-size: 14px; }
 </style>
 </head>
 <body>

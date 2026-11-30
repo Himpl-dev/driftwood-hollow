@@ -40,4 +40,9 @@ export const CRAFTING: Recipe[] = [
   { id: 'loom', out: 'loom', ing: [['wood', 60], ['fiber', 30], ['sap', 10]] },
   { id: 'keg', out: 'keg', ing: [['wood', 30], ['copper', 1], ['iron', 1], ['sap', 10]] },
   { id: 'mayo_machine', out: 'mayo_machine', ing: [['wood', 15], ['stone', 15], ['quartz', 1], ['copper', 1]] },
+  { id: 'trellis', out: 'trellis', n: 5, ing: [['wood', 10], ['fiber', 5]] },
+  { id: 'ladybird_hotel', out: 'ladybird_hotel', ing: [['wood', 20], ['fiber', 20], ['sap', 5]] },
+  { id: 'toad_pond', out: 'toad_pond', ing: [['stone', 40], ['clay', 3], ['fiber', 10]] },
+  { id: 'hopper', out: 'hopper', ing: [['iron', 2], ['copper', 2], ['wood', 20]] },
+  { id: 'cask', out: 'cask', ing: [['hardwood', 8], ['wood', 20], ['iron', 1]] },
 ];

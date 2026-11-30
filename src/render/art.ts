@@ -3,6 +3,7 @@ import { mulberry32 } from '../core/rng';
 import { ITEMS, CROPS, MUSEUM_IDS as MUSEUM_ORDER } from '../data/items';
 import type { Obj } from '../world/map';
 import { specialBuilding, drawObjExtra, decorExtra, furnExtra, iconExtra, drawEnemyExtra, shadowOffset } from './art2';
+import { special3, drawObj3, decor3, furn3, drawEnemy3, icon3 } from './art3';
 
 export type C = CanvasRenderingContext2D;
 export interface Look { skin: string; hair: string; style: string; shirt: string; pants: string; hat?: string; beard?: string; glasses?: boolean; dress?: boolean; eyes?: string; kid?: boolean; }
@@ -331,7 +332,7 @@ function emblem(c: C, e: string, x: number, y: number) {
 }
 
 function buildingSprite(style: string, W: number, H: number, level: number, night: boolean) {
-  const special = specialBuilding(style, W, H, level, night);
+  const special = specialBuilding(style, W, H, level, night) || special3(style, W, H, level, night);
   if (special) return special;
   const ruined = (style === 'coop' || style === 'barn') && level === 0;
   const st0 = style === 'farmhouse' && level === 0 ? STYLES.cabin : STYLES[style] || STYLES.cottage;
@@ -470,7 +471,7 @@ export function paintFurn(c: C, id: string, W: number, H: number, ox = 0, oy = 0
     }
     case 'museum_bust': R(c, ox + 3, b - 5, 10, 5, '#b0b0b0'); R(c, ox + 5, b - 12, 6, 7, '#e8e8e8'); disc(c, ox + 8, b - 15, 3, '#f0f0f0'); break;
     case 'golden_statue': R(c, ox + 3, b - 4, 10, 4, '#a07010'); R(c, ox + 5, b - 14, 6, 10, '#ffd23a'); disc(c, ox + 8, b - 16, 2, '#ffe060'); R(c, ox + 6, b - 28, 4, 12, '#ffd23a'); R(c, ox + 4, b - 17, 8, 1, '#ffd23a'); break;
-    default: if (!furnExtra(c, id, W, H, ox, oy)) R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
+    default: if (!furnExtra(c, id, W, H, ox, oy) && !furn3(c, id, W, H, ox, oy)) R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
   }
 }
 
@@ -519,7 +520,7 @@ function decorDraw(c: C, o: Obj, x: number, y: number, env: Env) {
     case 'scarecrowdecor': drawScarecrow(c, x, y, true); break;
     case 'wreck': R(c, x, y + 10, W, H - 10, '#5a3e24'); R(c, x + 4, y + 6, W - 8, 6, '#6a4a2a'); R(c, x + 20, y - 14, 3, 24, '#4a3020'); R(c, x + 8, y + 16, 6, 6, '#2a1a10'); break;
     default:
-      if (!decorExtra(c, d, x, y, W, H, env)) paintFurn(c, d, W, H, x, y);
+      if (!decorExtra(c, d, x, y, W, H, env) && !decor3(c, d, x, y, W, H, env)) paintFurn(c, d, W, H, x, y);
   }
 }
 
@@ -647,7 +648,7 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
       break;
     }
     case 'lectern': R(c, x + 6, y + 6, 4, 10, '#6a4020'); R(c, x + 2, y + 2, 12, 6, '#8a5a30'); R(c, x + 3, y + 3, 10, 3, '#f0e8d0'); R(c, x + 4, y + 14, 8, 2, '#4a2a10'); break;
-    default: if (!drawObjExtra(c, o, x, y, env)) R(c, x + 2, y + 2, 12, 12, '#ff00ff');
+    default: if (!drawObjExtra(c, o, x, y, env) && !drawObj3(c, o, x, y, env)) R(c, x + 2, y + 2, 12, 12, '#ff00ff');
   }
 }
 
@@ -916,7 +917,7 @@ export function drawEnemy(c: C, type: string, fx: number, fy: number, t: number,
   oval(c, x, y - 1, 5, 1, 'rgba(0,0,0,0.3)');
   const b = Math.round(Math.abs(Math.sin(t * 6)) * 2);
   const tint = (col: string) => (hurt ? '#ffffff' : col);
-  if (drawEnemyExtra(c, type, x, y, t, hurt)) return;
+  if (drawEnemyExtra(c, type, x, y, t, hurt) || drawEnemy3(c, type, x, y, t, hurt)) return;
   switch (type) {
     case 'puff':
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + t; disc(c, x + Math.round(Math.cos(a) * 4), y - 7 - b + Math.round(Math.sin(a) * 4), 2, tint('#8a8090')); }
@@ -1018,7 +1019,7 @@ function paintIcon(c: C, id: string, lvl: number) {
     case 'gardenlamp': R(c, 7, 6, 2, 9, '#4a4a50'); R(c, 4, 1, 8, 6, '#4a4a50'); R(c, 5, 2, 6, 4, a); R(c, 5, 14, 6, 1, '#4a4a50'); break;
     case 'compost': R(c, 3, 4, 10, 11, '#c8a870'); R(c, 3, 4, 10, 2, '#a08050'); R(c, 4, 7, 8, 7, a); R(c, 6, 9, 2, 2, b); R(c, 9, 11, 2, 1, b); break;
     default: {
-      if (iconExtra(c, d.icon, a, b, id)) break;
+      if (iconExtra(c, d.icon, a, b, id) || icon3(c, d.icon, a, b)) break;
       const f = d.furn;
       if (f) {
         const W = f.w * 16, H = f.h * 16;

@@ -1,6 +1,10 @@
 import type { Game } from './game';
 import { ITEMS, CROPS, FISH, SEASONS } from '../data/items';
 import { NPCS, NPC_BY_ID } from '../data/npcs';
+import { STORIES, runScene } from './stories';
+import type { Story } from './stories';
+import { hearts } from './state';
+import { addStrings } from './i18n';
 
 // ======================= KEY & BUTTON BINDINGS =======================
 export const ACTIONS: { id: string; label: string; key: string; pad?: number }[] = [
@@ -9,7 +13,7 @@ export const ACTIONS: { id: string; label: string; key: string; pad?: number }[]
   { id: 'gift', label: 'Give gift', key: 'g' }, { id: 'eat', label: 'Eat', key: 'f' },
   { id: 'bag', label: 'Backpack', key: 'i', pad: 3 }, { id: 'map', label: 'Town map', key: 'm' }, { id: 'calendar', label: 'Calendar', key: 'c' },
   { id: 'craft', label: 'Crafting', key: 'k' }, { id: 'journal', label: 'Journal', key: 'j', pad: 8 }, { id: 'friends', label: 'Relationships', key: 'r' },
-  { id: 'help', label: 'Help', key: 'h' }, { id: 'menu', label: 'Menu / back', key: 'escape', pad: 1 },
+  { id: 'help', label: 'Help', key: 'h' }, { id: 'photo', label: 'Photo mode', key: 'p' }, { id: 'menu', label: 'Menu / back', key: 'escape', pad: 1 },
 ];
 export const keyLabel = (k: string) => (k === ' ' ? 'Space' : k === 'escape' ? 'Esc' : k.length === 1 ? k.toUpperCase() : k);
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start'];
@@ -88,11 +92,68 @@ export function applyMods(): string[] {
       }
       for (const v of mod.villagers || []) if (!NPC_BY_ID[v.id]) { NPCS.push(v); NPC_BY_ID[v.id] = v; }
       for (const [id, lines] of Object.entries(mod.dialogue || {})) NPC_BY_ID[id]?.lines[0].push(...(lines as string[]));
+      for (const [l, table] of Object.entries(mod.lang || {})) addStrings(l, table as Record<string, string>);
+      for (const q of mod.quests || []) if (!STORIES.some((s) => s.id === 'mod_' + q.id)) STORIES.push(modQuest(q));
+      (mod.events || []).forEach((ev: any, i: number) => MOD_EVENTS.push({ key: `modev_${(mod.name || 'mod').replace(/W+/g, '')}_${i}`, ev }));
       log.push(`Loaded mod: ${mod.name || 'Untitled'}`);
     } catch (e) { log.push(`Mod "${mod?.name}" failed to load: ${(e as Error).message}`); }
   }
   return log;
 }
+
+// ======================= MOD SCRIPTING: QUESTS & EVENTS (data only, no code) =======================
+/**
+ * "quests": [{ "id", "title", "giver", "minHearts", "board": false, "requires": {...},
+ *              "steps": [{ "who", "goal", "say": [...], "need": [["item", n]], "give": [["item", n]], "wait": days, "minTime": 1080, "map": "beach" }],
+ *              "reward": { "gold", "items": [["item", n]], "hearts": { "npc": pts }, "flag", "text" } }]
+ * "events": [{ "who", "hearts", "requires": { "season", "flag", "item", "weather", "minYear" },
+ *              "lines": [["npc", "text"]], "choices": [{ "label", "reply": ["npc", "text"], "hearts": { "npc": pts } }], "give": [["item", n]], "setFlag" }]
+ */
+const MOD_EVENTS: { key: string; ev: any }[] = [];
+function reqOk(g: Game, r: any) {
+  if (!r) return true;
+  const s = g.s;
+  if (r.season !== undefined && s.season !== r.season) return false;
+  if (r.weather && s.weather !== r.weather) return false;
+  if (r.flag && !s.flags[r.flag]) return false;
+  if (r.item && !g.has(r.item)) return false;
+  if (r.minYear && s.year < r.minYear) return false;
+  return true;
+}
+function modQuest(q: any): Story {
+  return {
+    id: 'mod_' + q.id, title: q.title || q.id, kind: q.board ? 'quest' : 'story',
+    start: q.board ? undefined : { who: q.giver, cond: (g: Game) => !!g.s.rel[q.giver]?.met && hearts(g.s.rel[q.giver]?.pts || 0) >= (q.minHearts || 0) && reqOk(g, q.requires) },
+    steps: (q.steps || []).map((st: any) => ({ who: st.who, goal: st.goal, say: st.say || ['...'], need: st.need, give: st.give, wait: st.wait, minTime: st.minTime, map: st.map, minQ: st.minQ })),
+    reward: (g: Game) => { const r = q.reward || {}; if (r.gold) g.s.gold += r.gold; for (const [id, n] of r.items || []) g.addItem(id, n); for (const [id, p] of Object.entries(r.hearts || {})) g.addPts(id, p as number); if (r.flag) g.s.flags[r.flag] = true; },
+    rewardText: q.reward?.text || 'a reward',
+  };
+}
+/** Called when you talk to a villager: plays a mod's heart event if one is ready. */
+export function modEventTalk(g: Game, npcId: string): boolean {
+  for (const { key, ev } of MOD_EVENTS) {
+    if (ev.who !== npcId || g.s.flags[key] || !g.s.rel[npcId]?.met) continue;
+    if (hearts(g.s.rel[npcId].pts) < (ev.hearts || 0) || !reqOk(g, ev.requires)) continue;
+    g.s.flags[key] = true; if (ev.setFlag) g.s.flags[ev.setFlag] = true;
+    runScene(g, ev.lines || [], (ev.choices || []).map((c: any) => ({ label: c.label, reply: c.reply, pts: c.hearts || {} })), () => { for (const [id, n] of ev.give || []) g.addItem(id, n); });
+    return true;
+  }
+  return false;
+}
+
+// ======================= MOD CATALOGUE =======================
+/** Mods that ship with the game (the files in /mods), bundled so they work offline and in the single-file build. */
+const BUNDLED = import.meta.glob('/mods/*.json', { eager: true, import: 'default' });
+export function bundledMods(): { file: string; mod: any }[] {
+  return Object.entries(BUNDLED).filter(([p]) => !p.endsWith('index.json')).map(([p, mod]) => ({ file: p.split('/').pop()!, mod }));
+}
+/** A community catalogue is any URL returning { "mods": [{ "name", "description", "url" }] }. */
+export async function remoteCatalog(url: string): Promise<{ name: string; description?: string; url: string }[]> {
+  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(); const base = new URL(url, location.href);
+  return (j.mods || []).map((m: any) => ({ ...m, url: new URL(m.url || m.file, base).href }));
+}
+export function installMod(mod: any) { const l = installedMods().filter((m) => m.name !== mod.name); l.push(mod); return saveMods(l); }
 
 // ======================= TOUCH CONTROLS =======================
 export function setupTouch(g: Game) {

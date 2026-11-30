@@ -4,12 +4,13 @@ import { ITEMS, CROPS, FRUIT_TREES, FRUITS, QUALITY_NAME, SEASONS, itemName } fr
 import { T, FISHABLE } from '../world/tiles';
 import { RNG } from '../core/rng';
 import { TS } from '../render/renderer';
+import { soilMatch } from './farm3';
 
 // ======================= QUALITY =======================
 /** Roll a harvest quality from compost, watering streak and whether the crop is in its thriving season. */
-export function rollQuality(o: Obj, thriving: boolean): number {
+export function rollQuality(o: Obj, thriving: boolean, bonus = 0): number {
   const d = o.data;
-  const score = 0.08 + (d.fert ? 0.25 : 0) + (thriving ? 0.2 : 0) + Math.min(0.3, (d.streak || 0) * 0.03);
+  const score = 0.08 + (d.fert ? 0.25 : 0) + (thriving ? 0.2 : 0) + Math.min(0.3, (d.streak || 0) * 0.03) + bonus;
   const r = Math.random();
   if (r < score * 0.18) return 3;
   if (r < score * 0.55) return 2;
@@ -36,11 +37,13 @@ export function growCrops(g: Game, m: GameMap, rainToday: boolean, seasonChange:
     const cd = CROPS[o.data.crop];
     const wet = m.watered.has(m.i(o.x, o.y)) || (rainToday && !gh);
     o.data.streak = wet ? (o.data.streak || 0) + 1 : 0;
+    if (o.data.pest) continue; // pests stop a crop growing until they're picked off or eaten
     if (wet && o.data.grown < cd.days) {
       const thriving = !gh && cd.best === s.season;
       const struggling = !gh && !thriving && cd.seasons.includes(s.season) && Math.random() < 0.25;
       if (!struggling) o.data.grown++;
-      for (const p of [thriving ? 0.3 : 0, o.data.fert ? 0.25 : 0, s.creatures.mossling ? 0.2 : 0]) if (p && Math.random() < p && o.data.grown < cd.days) o.data.grown++;
+      const soil = m.id === 'farm' ? soilMatch(g, m, o) * 0.2 : 0.1;
+      for (const p of [thriving ? 0.3 : 0, o.data.fert ? 0.25 : 0, s.creatures.mossling ? (s.flags.evo_mossling ? 0.35 : 0.2) : 0, soil, s.event === 'aurora' ? 1 : 0]) if (p && Math.random() < p && o.data.grown < cd.days) o.data.grown++;
     }
     if (!gh && seasonChange && !cd.seasons.includes(nextSeason) && !s.creatures.emberbeetle) { o.data.dead = true; withered++; }
   }
@@ -55,7 +58,7 @@ export function overnightFarmObjects(g: Game, maps: GameMap[], lines: string[]) 
     const d = o.data;
     if (o.kind === 'fruittree') {
       d.age = (d.age || 0) + 1;
-      if (d.age >= 28 && FRUIT_TREES[d.type].best === s.season && (d.fruit || 0) < 3) { d.fruit = (d.fruit || 0) + 1; fruit++; }
+      if (d.age >= 28 && (FRUIT_TREES[d.type].best === s.season || (d.graft && FRUIT_TREES[d.graft].best === s.season)) && (d.fruit || 0) < 3) { d.fruit = (d.fruit || 0) + 1; fruit++; }
     } else if (o.kind === 'beehive') {
       if (s.season === 3 || d.ready) continue;
       d.days = (d.days || 0) + 1;
@@ -76,7 +79,7 @@ export function overnightFarmObjects(g: Game, maps: GameMap[], lines: string[]) 
   if (goods) lines.push(`🏺 ${goods} artisan good${goods > 1 ? 's are' : ' is'} ready to collect.`);
 }
 
-const MACHINE_RULES: Record<string, (id: string) => { out: string; days: number } | null> = {
+export const MACHINE_RULES: Record<string, (id: string) => { out: string; days: number } | null> = {
   jar: (id) => (ITEMS[id]?.cat === 'crop' || id === 'sweetberry' || id === 'blackberry' || id === 'mango') ? { out: FRUITS.has(id) ? 'jam' : 'pickles', days: 2 } : null,
   keg: (id) => id === 'wheat' ? { out: 'beer', days: 1 } : FRUITS.has(id) ? { out: 'wine', days: 3 } : ITEMS[id]?.cat === 'crop' ? { out: 'juice', days: 2 } : null,
   cheese: (id) => id === 'milk' ? { out: 'cheese', days: 1 } : id === 'goat_milk' ? { out: 'goat_cheese', days: 1 } : null,
@@ -92,12 +95,13 @@ export function interactFarmObject(g: Game, o: Obj): boolean {
       const tdef = FRUIT_TREES[d.type];
       if ((d.fruit || 0) > 0) {
         const q = d.age >= 224 ? 2 : d.age >= 112 ? 1 : 0;
-        g.addItem(tdef.fruit, d.fruit, false, q); d.fruit = 0; g.audio.sfx('harvest');
+        const fruitId = d.graft && FRUIT_TREES[d.graft].best === s.season ? FRUIT_TREES[d.graft].fruit : tdef.fruit;
+        g.addItem(fruitId, d.fruit, false, q); d.fruit = 0; g.audio.sfx('harvest');
         g.spawnParticles(o.x * TS + 8, o.y * TS - 10, ITEMS[tdef.fruit].c, 8);
         return true;
       }
       const left = Math.max(0, 28 - (d.age || 0));
-      g.ui.toast(left ? `${tdef.name} tree: matures in ${left} day${left > 1 ? 's' : ''}.` : `${tdef.name} tree. Fruits in ${SEASONS[tdef.best]}.`);
+      g.ui.toast(left ? `${tdef.name} tree: matures in ${left} day${left > 1 ? 's' : ''}.` : `${tdef.name} tree${d.graft ? ` grafted with ${FRUIT_TREES[d.graft].name.toLowerCase()}` : ''}. Fruits in ${SEASONS[tdef.best]}${d.graft ? ` and ${SEASONS[FRUIT_TREES[d.graft].best]}` : ''}. (Use a different sapling on it to graft.)`);
       return true;
     }
     case 'beehive':
@@ -105,7 +109,7 @@ export function interactFarmObject(g: Game, o: Obj): boolean {
       else g.ui.toast(s.season === 3 ? 'The bees are sleeping until spring.' : `The bees are busy. Honey in ${3 - (d.days || 0)} day(s). Plant Sunbells or Moonpetals nearby for special honey.`);
       return true;
     case 'machine': {
-      if (d.done) { g.addItem(d.out, 1, false, d.q || 0); d.input = null; d.out = null; d.done = false; g.audio.sfx('pickup'); return true; }
+      if (d.done) { g.addItem(d.out, 1, false, d.q || 0); s.tally.artisan = (s.tally.artisan || 0) + 1; d.input = null; d.out = null; d.done = false; g.audio.sfx('pickup'); return true; }
       if (d.input) { g.ui.toast(`${MACHINE_NAMES[d.m]}: making ${itemName(d.out)}. Ready in ${d.days} day${d.days > 1 ? 's' : ''}.`); return true; }
       const h = g.held();
       const rule = h ? MACHINE_RULES[d.m](h.id) : null;

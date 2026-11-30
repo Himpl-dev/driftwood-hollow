@@ -3,10 +3,10 @@ import { CROPS, ITEMS } from './items';
 export type Entry =
   | { kind: 'item'; id: string; price: number }
   | { kind: 'upgrade'; tool: string }
-  | { kind: 'build'; what: 'coop' | 'barn' | 'pond' | 'house' | 'greenhouse' | 'minecart' }
+  | { kind: 'build'; what: 'coop' | 'barn' | 'pond' | 'house' | 'greenhouse' | 'minecart' | 'cellar' }
   | { kind: 'animal'; type: string }
   | { kind: 'pet'; type: 'cat' | 'dog' }
-  | { kind: 'unique'; id: 'boat' | 'divegear' | 'backpack' | 'beekit'; price: number }
+  | { kind: 'unique'; id: 'boat' | 'divegear' | 'backpack' | 'beekit' | 'farmhand'; price: number }
   /** Bertram builds an item for you from your materials plus a fee. */
   | { kind: 'make'; id: string; gold: number; mats: [string, number][]; needFlag?: string };
 
@@ -44,6 +44,9 @@ export const BUILDS: Record<string, { name: string; levels: { gold: number; mats
   minecart: { name: 'Mine Cart Line', levels: [
     { gold: 4000, mats: [['hardwood', 30], ['iron', 10]], desc: 'Repair the old mine carts. Ride between your farm, the town, the beach and the mines in a flash.' },
   ] },
+  cellar: { name: 'Cellar', levels: [
+    { gold: 10000, mats: [['hardwood', 60], ['stone', 120]], desc: 'Dig a cellar under the farmhouse. Casks down there age wine, ale and cheese into better quality.' },
+  ] },
   house: { name: 'Farmhouse', levels: [
     { gold: 0, mats: [], desc: '' },
     { gold: 5000, mats: [['wood', 300]], desc: 'Add a kitchen and more room. Needed before marriage.' },
@@ -65,6 +68,7 @@ export const SHOPS: Record<string, ShopDef> = {
       const e: Entry[] = [...seeds, item('bread'), item('hay', 60), item('bouquet'), item('net')];
       for (const t of ['cherry', 'peach', 'apple', 'orange']) e.push(item(`${t}_sapling`));
       if (s.season === 0 && s.day >= 7 && s.day <= 14) e.push(item('chocolates'));
+      e.push(item('lime'), item(['flower_arch', 'paper_lantern', 'pumpkin_lantern', 'snowman'][s.season]), item('library_lamp'));
       if (s.invSize < 36) e.push({ kind: 'unique', id: 'backpack', price: 2000 });
       return e;
     },
@@ -79,7 +83,7 @@ export const SHOPS: Record<string, ShopDef> = {
   },
   carpenter: {
     name: 'Oakhart Builds', keeper: 'bertram', open: 540, close: 1050, greet: 'Building something?',
-    stock: () => [{ kind: 'build', what: 'coop' }, { kind: 'build', what: 'barn' }, { kind: 'build', what: 'pond' }, { kind: 'build', what: 'house' }, { kind: 'build', what: 'greenhouse' }, { kind: 'build', what: 'minecart' },
+    stock: () => [{ kind: 'build', what: 'coop' }, { kind: 'build', what: 'barn' }, { kind: 'build', what: 'pond' }, { kind: 'build', what: 'house' }, { kind: 'build', what: 'greenhouse' }, { kind: 'build', what: 'minecart' }, { kind: 'build', what: 'cellar' }, { kind: 'unique', id: 'farmhand', price: 300 },
       { kind: 'make', id: 'beehive', gold: 1500, mats: [['wood', 60], ['hardwood', 10], ['sap', 20]], needFlag: 'beekeeping' }, item('wood'), item('stone'),
       ...['chair', 'table', 'rug', 'lamp', 'plant', 'bookshelf', 'painting', 'sofa', 'fireplace', 'aquarium', 'piano', 'telescope'].map((f) => item(f))],
   },
