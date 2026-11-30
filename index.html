@@ -135,6 +135,29 @@
   #tutorial .tskip { font-size: 12px; padding: 2px 8px; }
   .mapcv { image-rendering: pixelated; border: 3px solid var(--border); border-radius: 8px; max-width: 100%; }
   .mdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #fff; margin: 0 3px 0 6px; vertical-align: middle; }
+  .slot .qstar { position: absolute; left: 2px; bottom: 0; font-size: 13px; text-shadow: 0 0 2px #000; }
+  .slot .gauge { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 4px; background: rgba(0,0,0,.35); border-radius: 2px; overflow: hidden; }
+  .slot .gauge span { display: block; height: 100%; }
+  .mapwrap { overflow: hidden; text-align: center; cursor: grab; max-height: 58vh; border-radius: 8px; }
+  .mapwrap canvas { transform-origin: center center; transition: transform .08s; }
+  .bindgrid { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; align-items: center; margin: 6px 0; }
+  .bindgrid .btn { padding: 3px 10px; min-width: 70px; text-align: center; }
+  .codebox { width: 100%; height: 70px; font-family: monospace; font-size: 11px; border: 2px solid var(--border); border-radius: 6px; background: #fffaf0; resize: vertical; }
+  .promptin { font: inherit; font-size: 18px; padding: 6px 10px; border: 3px solid var(--border); border-radius: 8px; background: #fffaf0; flex: 1; }
+  .slotrow { display: flex; align-items: center; gap: 10px; padding: 8px; border-bottom: 2px dotted #d4b07a; }
+  .slotrow img { width: 48px; height: 48px; image-rendering: pixelated; border-radius: 6px; border: 2px solid var(--border); }
+  .slotrow .nm { flex: 1; } .slotbtns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .farmtypes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0; }
+  .farmtypes .btn { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+  .farmtypes .btn small { font-weight: normal; font-size: 11px; opacity: .8; }
+  .farmtypes .btn.active { background: #ffcf6a; }
+  .dex { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  .dexcard { display: flex; gap: 8px; align-items: center; background: #fff7e4; border-radius: 8px; padding: 6px; border: 2px solid #e2c9a0; font-size: 13px; }
+  .dexcard.legend { border-color: #e0903a; background: #fff0d0; }
+  #touch .joy { position: fixed; left: 24px; bottom: 90px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.18); border: 3px solid rgba(255,255,255,.4); touch-action: none; z-index: 35; }
+  #touch .knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  #touch .tbtns { position: fixed; right: 50px; bottom: 200px; display: grid; grid-template-columns: repeat(2, 64px); gap: 8px; z-index: 35; }
+  #touch .tbtns button { height: 56px; border-radius: 50%; border: 3px solid rgba(255,255,255,.6); background: rgba(40,30,20,.45); color: #fff; font-weight: bold; touch-action: none; }
   #help-hint { position: fixed; top: 12px; left: 12px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; opacity: .85; }
 </style>
 </head>

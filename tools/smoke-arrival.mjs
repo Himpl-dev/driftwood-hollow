@@ -19,7 +19,7 @@ const shot = (n) => page.screenshot({ path: fileURLToPath(new URL('a-' + n + '.p
 const run = (fn, ...a) => page.evaluate(fn, ...a);
 
 await page.goto('http://localhost:5196/'); await run(() => localStorage.clear()); await page.reload(); await wait(500);
-await page.click('#newg'); await wait(300);
+await page.click('#newg'); await wait(250); await page.click('[data-a="new"][data-n="1"]'); await wait(300);
 await run(() => { document.querySelectorAll('.cr-right .btn').forEach((b) => { if (b.textContent === 'Yes' && b.parentElement.previousSibling.textContent === 'Glasses') b.click(); }); });
 await wait(300); await shot('creator');
 await page.click('#start'); await wait(1200);

@@ -226,7 +226,83 @@ furn('museum_bust', 'Marble Bust', 0, 'bust', '#e8e8e8', '#b0b0b0', 1, 1);
 furn('golden_statue', 'Golden Greeb Statue', 0, 'goldstatue', '#ffd23a', '#a07010', 1, 1, true, true);
 for (const id of ['easter_basket', 'firefly_jar', 'trophy', 'blue_ribbon', 'jack_o_lantern', 'christmas_tree', 'museum_bust', 'golden_statue']) ITEMS[id].sell = 0;
 
-export const GIFT_UNIVERSAL_LOVE = ['stardust', 'pearl', 'rainbow_shell', 'glowmelon', 'glow_sorbet', 'golden_mask'];
+// ---------- Fruit trees ----------
+export const FRUIT_TREES: Record<string, { fruit: string; best: number; name: string; leaf: string }> = {
+  cherry: { fruit: 'cherry', best: 0, name: 'Cherry', leaf: '#4a9a4a' },
+  peach: { fruit: 'peach', best: 1, name: 'Peach', leaf: '#3e9640' },
+  apple: { fruit: 'apple', best: 2, name: 'Apple', leaf: '#3a8a3a' },
+  orange: { fruit: 'orange', best: 3, name: 'Orange', leaf: '#2a7a3a' },
+};
+it('cherry', 'Cherry', 'crop', 0, 80, 'berry', '#d0203a', '#3a8a3a', { energy: 20 });
+it('peach', 'Peach', 'crop', 0, 140, 'round', '#ffb08a', '#e86a4a', { energy: 35 });
+it('apple', 'Apple', 'crop', 0, 100, 'round', '#d8302a', '#5a9a3a', { energy: 30 });
+it('orange', 'Orange', 'crop', 0, 100, 'round', '#f8902a', '#4a8a3a', { energy: 30 });
+for (const [t, d] of Object.entries(FRUIT_TREES)) it(`${t}_sapling`, `${d.name} Sapling`, 'craft', [2000, 3000, 2500, 2800][d.best], 500, 'sapling', d.leaf, '#7a5230',
+  { place: 'fruittree', desc: `Plant on your farm with space around it. Matures in 28 days, then fruits every day in ${SEASONS[d.best]}. Fruit quality improves as the tree ages.` });
+
+// ---------- Honey & artisan goods ----------
+it('wild_honey', 'Wild Honey', 'animal', 0, 100, 'jar', '#e8b030', '#c08010');
+it('sunbell_honey', 'Sunbell Honey', 'animal', 0, 180, 'jar', '#ffd23a', '#e89a20');
+it('moonpetal_honey', 'Moonpetal Honey', 'animal', 0, 240, 'jar', '#c8c8ff', '#8a8ae0');
+const art2 = (id: string, name: string, sell: number, icon: string, c: string, c2: string, energy = 0) => it(id, name, 'animal', 0, sell, icon, c, c2, energy ? { energy, desc: 'Artisan goods. Sell for a good price or give as a gift.' } : { desc: 'Artisan goods. Sell for a good price or give as a gift.' });
+art2('jam', 'Fruit Jam', 190, 'jar', '#c02a4a', '#f0d8d8', 40);
+art2('pickles', 'Pickles', 170, 'jar', '#6aa040', '#e0f0c8', 30);
+art2('wine', 'Wine', 420, 'bottle', '#8a1a3a', '#5a0a2a');
+art2('beer', 'Pale Ale', 200, 'bottle', '#e0a030', '#ffffff', 20);
+art2('juice', 'Garden Juice', 160, 'bottle', '#7ac04a', '#c8f0a0', 40);
+art2('cheese', 'Cheese', 230, 'cheese', '#ffd860', '#e0b030', 50);
+art2('goat_cheese', 'Goat Cheese', 400, 'cheese', '#f8f0e0', '#d8c8a8', 50);
+art2('cloth', 'Cloth', 470, 'cloth', '#e8e0f0', '#a090c0');
+art2('mayo', 'Mayonnaise', 190, 'jar', '#fff8e0', '#e8d890', 30);
+art2('duck_mayo', 'Duck Mayonnaise', 375, 'jar', '#e0f0d8', '#a0c090', 40);
+
+// ---------- Farm machines & storage (craftable, placed on the farm or in the greenhouse) ----------
+const mach = (id: string, name: string, place: string, icon: string, c: string, c2: string, desc: string) => it(id, name, 'craft', 0, 50, icon, c, c2, { place, desc });
+mach('beehive', 'Bee House', 'beehive', 'beehive', '#d8b060', '#6a4a2a', 'Built by Bertram once you own a Beekeeping Kit. Place on the farm. Makes honey every 3 days (not in Winter). Flowers growing nearby flavour the honey.');
+mach('preserves_jar', 'Preserves Jar', 'machine:jar', 'machine', '#c8a070', '#c02a4a', 'Turns fruit into jam and vegetables into pickles (2 days).');
+mach('cheese_press', 'Cheese Press', 'machine:cheese', 'machine', '#a0703a', '#ffd860', 'Presses milk into cheese overnight.');
+mach('loom', 'Loom', 'machine:loom', 'machine', '#8a5a30', '#e8e0f0', 'Weaves wool or rabbit fluff into cloth overnight.');
+mach('keg', 'Keg', 'machine:keg', 'machine', '#7a4a2a', '#8a1a3a', 'Fruit becomes wine (3 days), wheat becomes ale (1 day), vegetables become juice (2 days).');
+mach('mayo_machine', 'Mayonnaise Machine', 'machine:mayo', 'machine', '#e8e8f0', '#fff8e0', 'Turns eggs into mayonnaise overnight.');
+mach('storage_chest', 'Storage Chest', 'storage', 'chestitem', '#a0703a', '#d0a040', 'Place on the farm or in the greenhouse to store 24 stacks of items.');
+
+// ---------- Critters, fishing gear, legendary fish ----------
+it('net', 'Bug Net', 'tool', 400, 0, 'net', '#e8e8e0', '#7a5230', { tool: 'net', desc: 'Catch butterflies by day and fireflies at night. Swing at a critter.' });
+it('butterfly', 'Butterfly', 'forage', 0, 45, 'butterfly', '#ffb03a', '#5ab0e0', { desc: 'Released at the end of the day, after you have admired it. (Sells to collectors.)' });
+it('firefly', 'Firefly', 'forage', 0, 70, 'firefly', '#e8ff7a', '#4a5a3a', { desc: 'A tiny lantern with wings.' });
+it('bait', 'Bait', 'special', 5, 1, 'bait', '#a06a3a', '#e88a8a', { desc: 'Fish bite twice as fast while you carry bait. One is used per cast.' });
+it('spinner', 'Spinner', 'special', 600, 100, 'spinner', '#c0c0c8', '#e04a4a', { desc: 'Tackle. Carry it to make your catch bar larger.' });
+it('trap_bobber', 'Trap Bobber', 'special', 600, 100, 'spinner', '#e04a4a', '#ffffff', { desc: 'Tackle. Carry it and escaping fish lose ground more slowly.' });
+fish('heartfin', "Valentine's Heartfin", 1500, '#ff6a8a', '#ffd0e0', ['ocean'], [0], 360, 1560, 92, 40);
+fish('sunscale', 'Midsummer Sunscale', 1800, '#ffd23a', '#ff8a2a', ['ocean'], [1], 1080, 1560, 94, 40);
+fish('goldgill', 'Harvest Goldgill', 1600, '#e0a030', '#8a5a1a', ['river'], [2], 360, 1560, 93, 40);
+fish('frostfin', 'Yuletide Frostfin', 2000, '#bfe8ff', '#5a8ac0', ['lake'], [3], 360, 1560, 95, 40);
+export const LEGENDARY: Record<string, string> = { heartfin: 'valentine', sunscale: 'midsummer', goldgill: 'harvest', frostfin: 'christmas' };
+
+// ---------- Story, island & mine treasures ----------
+it('map_fragment', 'Map Fragment', 'special', 0, 0, 'map', '#e8d8a8', '#8a5a30', { desc: 'A torn piece of an old pirate chart. Find all four on the island chain.' });
+it('moon_pearl', 'Moon Pearl', 'forage', 0, 2500, 'pearl', '#d8e8ff', '#8aa0e0', { desc: 'It glows faintly, even in daylight.' });
+it('prismatic_shard', 'Prismatic Shard', 'resource', 0, 2000, 'gem', '#ff8ad0', '#8ad0ff', { desc: 'Every colour, all at once. Found only in the deepest crystal grottoes.' });
+it('mystery_relic', 'Unidentified Relic', 'special', 0, 30, 'relic', '#8a7a6a', '#c0a060', { desc: 'Crusted in grime. Old Mortimer in the forest tower can identify it.' });
+it('letter', 'Letter', 'special', 0, 0, 'letterico', '#f8f0e0', '#c04a3a', { desc: 'A letter that needs delivering.' });
+it('flower_entry', 'Prize Bouquet', 'special', 0, 0, 'bouquet', '#ffd23a', '#ff8ab0', { desc: 'Your entry for the flower contest.' });
+furn('pirate_hat', "Pirate Captain's Hat", 0, 'hat', '#2a2a2a', '#ffd23a', 1, 1);
+furn('stone_crown', "Stone King's Crown", 0, 'crown', '#a0a0a8', '#ff6a8a', 1, 1, true, true);
+furn('comic_book', "Poppy's First Comic", 0, 'book', '#c04a5a', '#ffd23a', 1, 1, false);
+furn('beetle_hotel', 'Beetle Hotel', 0, 'beetlehotel', '#a0703a', '#4aa040', 1, 1);
+furn('golden_trowel', 'Golden Trowel', 0, 'trowel', '#ffd23a', '#a07010', 1, 1, false);
+furn('old_record', 'The Barnacle Brothers LP', 0, 'record', '#1a1a1a', '#e04a4a', 1, 1, false);
+furn('lighthouse_model', 'Lighthouse Model', 0, 'lighthousemodel', '#f4f4f0', '#c04a3a', 1, 1, true, true);
+for (const id of ['pirate_hat', 'stone_crown', 'comic_book', 'beetle_hotel', 'golden_trowel', 'old_record', 'lighthouse_model']) ITEMS[id].sell = 0;
+
+/** Fruits (for jam and wine) as opposed to vegetables (for pickles and juice). */
+export const FRUITS = new Set(['strawberry', 'blueberry', 'cranberry', 'melon', 'glowmelon', 'cherry', 'peach', 'apple', 'orange', 'sweetberry', 'blackberry', 'mango', 'coconut']);
+/** Quality: 0 normal, 1 silver, 2 gold, 3 iridium. */
+export const QUALITY_MULT = [1, 1.25, 1.5, 2];
+export const QUALITY_NAME = ['', 'Silver', 'Gold', 'Iridium'];
+export const QUALITY_COL = ['', '#c8d0d8', '#ffd23a', '#c06aff'];
+
+export const GIFT_UNIVERSAL_LOVE = ['stardust', 'pearl', 'rainbow_shell', 'glowmelon', 'glow_sorbet', 'golden_mask', 'moon_pearl', 'prismatic_shard'];
 export const GIFT_UNIVERSAL_HATE = ['sock', 'driftwood', 'clay', 'coal', 'seaweed'];
 
 export function itemName(id: string) { return ITEMS[id]?.name ?? id; }

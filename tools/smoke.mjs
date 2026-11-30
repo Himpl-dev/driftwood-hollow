@@ -27,7 +27,7 @@ await page.evaluate(() => localStorage.clear());
 await page.reload();
 await wait(500);
 await shot('00-title');
-await page.click('#newg');
+await page.click('#newg'); await wait(250); await page.click('[data-a="new"][data-n="1"]');
 await wait(400);
 await page.type('#pname', 'Robin');
 await page.type('#fav', 'Cheese');
@@ -124,7 +124,7 @@ await wait(400); await shot('17-dive');
 await run(() => { const g = window.game; g.enterMap('farm', 33, 22, 0); g.s.time = 1290; g.spawnStar(); });
 await wait(1800); await shot('18-night-star');
 const star = await run(() => window.game.map.objs.some((o) => o.kind === 'star'));
-console.log('star landed:', star);
+console.log('star landed:', star, await run(() => { const g = window.game; return { streaks: g.streaks.length, dlg: g.ui.dialogOpen() && g.ui.pages.join('|').slice(0, 80), panel: g.ui.panelKind, trans: g.transitioning, auto: !!g.autoWalk, sum: !g.ui.summaryEl.classList.contains('hidden') }; }));
 
 // NPC talk & shop UI
 await run(() => { const g = window.game; g.s.time = 700; g.enterMap('store', -1, -1, 3); const n = g.npc('pippa'); g.talk(n); });

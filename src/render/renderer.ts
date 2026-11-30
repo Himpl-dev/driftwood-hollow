@@ -1,4 +1,8 @@
 import type { Game } from '../game/game';
+import { drawEmote, drawCritter } from './art2';
+import { storyTargets } from '../game/stories';
+import { isFoggy } from '../game/adventure';
+import { islandName } from '../world/procgen';
 import { tileCanvas, fringe, drawObj, objSortY, drawChar, drawHeldTool, drawAnimal, drawCreature, drawEnemy, drawBoat, Env, R, oval, disc } from './art';
 import { hash2 } from '../core/rng';
 import { T } from '../world/tiles';
@@ -6,6 +10,7 @@ import { ITEMS } from '../data/items';
 
 export const TS = 16;
 const EDGE_DX = [0, 1, 0, -1], EDGE_DY = [-1, 0, 1, 0];
+const ANIMATED = new Set<number>([T.Water, T.DeepSea, T.Shallow, T.Waterfall]);
 /** Broad material class of a tile, used to decide how neighbouring tiles blend. */
 function groundClass(t: number): string {
   switch (t) {
@@ -39,6 +44,47 @@ export class Renderer {
     this.scale = Math.max(2, Math.round(window.innerWidth / (TS * 26)));
     this.vw = Math.ceil(this.cv.width / this.scale); this.vh = Math.ceil(this.cv.height / this.scale);
     this.light.width = this.vw; this.light.height = this.vh;
+  }
+
+  private stCache = { t: -1, set: new Set<string>() };
+  storyTargetsCache(g: Game) {
+    if (g.time - this.stCache.t > 1) { this.stCache = { t: g.time, set: storyTargets(g) }; }
+    return this.stCache.set;
+  }
+
+  /** Cached 16x16-tile chunk of static ground: tiles, colour variation and edge blending. */
+  private chunks = new Map<string, { cv: HTMLCanvasElement; key: string }>();
+  chunk(m: any, cx: number, cy: number, season: number): HTMLCanvasElement {
+    const CH = 16, id = `${m.id}|${cx}|${cy}`, key = `${m.ver}|${season}|${m.w}|${m.h}`;
+    const hit = this.chunks.get(id);
+    if (hit && hit.key === key) return hit.cv;
+    if (this.chunks.size > 400) this.chunks.clear();
+    const cv = hit?.cv || Object.assign(document.createElement('canvas'), { width: CH * TS, height: CH * TS });
+    const c = cv.getContext('2d')!; c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
+    for (let y = cy * CH; y < Math.min(m.h, cy * CH + CH); y++) for (let x = cx * CH; x < Math.min(m.w, cx * CH + CH); x++) {
+      const t = m.tiles[y * m.w + x];
+      const px = (x - cx * CH) * TS, py = (y - cy * CH) * TS;
+      if (ANIMATED.has(t)) continue;
+      c.drawImage(tileCanvas(t, Math.floor(hash2(x, y) * 4), season, 0), px, py);
+      const cl = groundClass(t);
+      if (cl === 'G' || cl === 'P' || cl === 'S') {
+        const n = Math.sin(x * 0.31 + Math.sin(y * 0.17) * 2) + Math.sin(y * 0.27 + x * 0.09) + (hash2(x, y, 5) - 0.5) * 0.8;
+        if (n > 0.7) { c.fillStyle = `rgba(255,250,210,${Math.min(0.09, (n - 0.7) * 0.07)})`; c.fillRect(px, py, TS, TS); }
+        else if (n < -0.7) { c.fillStyle = `rgba(20,40,10,${Math.min(0.1, (-n - 0.7) * 0.08)})`; c.fillRect(px, py, TS, TS); }
+      }
+      for (let d = 0; d < 4; d++) {
+        const nx = x + EDGE_DX[d], ny = y + EDGE_DY[d];
+        if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h) continue;
+        const nc = groundClass(m.tiles[ny * m.w + nx]);
+        if (nc === cl) continue;
+        const ev = Math.floor(hash2(x * 3 + d, y * 5 + d) * 4);
+        if (nc === 'G' && (cl === 'P' || cl === 'S' || cl === 'T')) c.drawImage(fringe('grass', d, season, ev), px, py);
+        else if (cl === 'S' && nc === 'W') c.drawImage(fringe('wet', d, season, ev), px, py);
+        if (d === 0 && nc === 'C' && cl !== 'C') c.drawImage(fringe('shadow', 0, season, 0), px, py);
+      }
+    }
+    this.chunks.set(id, { cv, key });
+    return cv;
   }
 
   screenToTile(sx: number, sy: number) {
@@ -82,32 +128,31 @@ export class Renderer {
 
     const x0 = Math.max(0, Math.floor(this.camX / TS) - 1), y0 = Math.max(0, Math.floor(this.camY / TS) - 1);
     const x1 = Math.min(m.w - 1, Math.ceil((this.camX + this.vw) / TS) + 1), y1 = Math.min(m.h - 1, Math.ceil((this.camY + this.vh) / TS) + 1);
+    // static ground comes from cached chunks; only animated water and wet soil are drawn per frame
+    const CH = 16;
+    for (let cy2 = Math.floor(y0 / CH); cy2 <= Math.floor(y1 / CH); cy2++) for (let cx2 = Math.floor(x0 / CH); cx2 <= Math.floor(x1 / CH); cx2++) {
+      c.drawImage(this.chunk(m, cx2, cy2, season), cx2 * CH * TS + ox, cy2 * CH * TS + oy);
+    }
+    const lava = m.meta.theme === 'lava';
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const t = m.tiles[y * m.w + x];
-      const v = Math.floor(hash2(x, y) * 4);
       const px = x * TS + ox, py = y * TS + oy;
+      if (t === T.Tilled && m.watered.has(y * m.w + x)) { c.fillStyle = 'rgba(40,20,10,0.35)'; c.fillRect(px, py, TS, TS); continue; }
+      if (!ANIMATED.has(t)) continue;
+      const v = Math.floor(hash2(x, y) * 4);
       c.drawImage(tileCanvas(t, v, season, frame), px, py);
-      if (t === T.Tilled && m.watered.has(y * m.w + x)) { c.fillStyle = 'rgba(40,20,10,0.35)'; c.fillRect(px, py, TS, TS); }
-      // gentle large-scale colour variation so big areas of ground aren't flat
+      if (lava && t === T.Water) { c.fillStyle = 'rgba(255,90,20,0.75)'; c.fillRect(px, py, TS, TS); c.fillStyle = 'rgba(255,220,80,0.5)'; c.fillRect(px + ((frame * 3 + x * 5) % 12), py + ((frame + y * 7) % 14), 3, 1); continue; }
       const cl = groundClass(t);
-      if (cl === 'G' || cl === 'P' || cl === 'S') {
-        const n = Math.sin(x * 0.31 + Math.sin(y * 0.17) * 2) + Math.sin(y * 0.27 + x * 0.09) + (hash2(x, y, 5) - 0.5) * 0.8;
-        if (n > 0.7) { c.fillStyle = `rgba(255,250,210,${Math.min(0.09, (n - 0.7) * 0.07)})`; c.fillRect(px, py, TS, TS); }
-        else if (n < -0.7) { c.fillStyle = `rgba(20,40,10,${Math.min(0.1, (-n - 0.7) * 0.08)})`; c.fillRect(px, py, TS, TS); }
-      }
-      // blend edges with neighbouring materials
       for (let d = 0; d < 4; d++) {
         const nx = x + EDGE_DX[d], ny = y + EDGE_DY[d];
         if (!m.inb(nx, ny)) continue;
         const nc = groundClass(m.tiles[ny * m.w + nx]);
-        if (nc === cl) continue;
-        const ev = Math.floor(hash2(x * 3 + d, y * 5 + d) * 4);
-        if (nc === 'G' && (cl === 'P' || cl === 'S' || cl === 'T')) c.drawImage(fringe('grass', d, season, ev), px, py);
-        else if (cl === 'W' && (nc === 'S' || nc === 'G' || nc === 'P' || nc === 'C')) c.drawImage(fringe('foam', d, season, ev, frame), px, py);
-        else if (cl === 'S' && nc === 'W') c.drawImage(fringe('wet', d, season, ev), px, py);
-        if (d === 0 && nc === 'C' && cl !== 'C') c.drawImage(fringe('shadow', 0, season, 0), px, py);
+        if (cl === 'W' && (nc === 'S' || nc === 'G' || nc === 'P' || nc === 'C')) c.drawImage(fringe('foam', d, season, Math.floor(hash2(x * 3 + d, y * 5 + d) * 4), frame), px, py);
       }
     }
+    // mine band colour wash
+    const tintCol: Record<string, string> = { frozen: 'rgba(150,200,255,0.16)', lava: 'rgba(255,90,30,0.12)', crystal: 'rgba(200,120,255,0.14)' };
+    if (m.kind === 'mine' && tintCol[m.meta.theme]) { c.fillStyle = tintCol[m.meta.theme]; c.fillRect(0, 0, this.vw, this.vh); }
     // shoreline foam on water next to land
     // drawables
     type D = { y: number; f: () => void };
@@ -117,7 +162,15 @@ export class Renderer {
       if (o.x + o.w < x0 - pad || o.x > x1 + pad || o.y + o.h < y0 - 1 || o.y > y1 + pad) continue;
       list.push({ y: objSortY(o), f: () => drawObj(c, o, o.x * TS + ox, o.y * TS + oy, env) });
     }
-    for (const n of g.npcs) if (n.map === m.id) list.push({ y: n.y, f: () => drawChar(c, n.def.look, n.x + ox, n.y + oy, n.dir, n.frame) });
+    const targets = this.storyTargetsCache(g);
+    for (const n of g.npcs) if (n.map === m.id) list.push({ y: n.y, f: () => {
+      drawChar(c, n.def.look, n.x + ox, n.y + oy, n.dir, n.frame);
+      const top = n.y + oy - (n.def.look.kid ? 24 : 30);
+      if (n.emote) drawEmote(c, n.emote.type, n.x + ox, top, g.time);
+      else if (targets.has(n.def.id)) drawEmote(c, 'exclaim', n.x + ox, top, g.time);
+    } });
+    for (const cr of g.critters) list.push({ y: cr.y + 20, f: () => drawCritter(c, cr.kind, cr.x + ox, cr.y + oy, g.time + cr.t) });
+    if (m.id === 'forest' && s.time >= 1320 && s.season !== 3 && m.spots.owl) { const ow = m.spots.owl; list.push({ y: ow.y * TS + 14, f: () => drawCritter(c, 'owl', ow.x * TS + 8 + ox, ow.y * TS + 12 + oy, g.time) }); }
     for (const a of g.animals) list.push({ y: a.y, f: () => drawAnimal(c, a.a.type, a.x + ox, a.y + oy, a.dir, a.frame, a.a.type === 'sheep' && !!a.a.produce) });
     if (g.pet && (m.id === 'farm' || m.id === 'house')) { const pt = g.pet; list.push({ y: pt.y, f: () => drawAnimal(c, s.pet!.type, pt.x + ox, pt.y + oy, pt.dir, pt.frame, false) }); }
     for (const cr of g.creatures) list.push({ y: cr.y, f: () => drawCreature(c, cr.id, cr.x + ox, cr.y + oy, g.time + cr.tx) });
@@ -223,6 +276,20 @@ export class Renderer {
       else if (night) lightAt(p.x, p.y - 8, 36, 0.35);
       L.globalCompositeOperation = 'source-over';
       c.drawImage(this.light, 0, 0);
+      // warm window glow spilling onto the ground at night
+      if (night && m.outdoor) {
+        c.globalCompositeOperation = 'lighter';
+        for (const o of m.objs) {
+          if (o.kind !== 'building' || o.data?.style === 'fishpond' || o.x < x0 - 6 || o.x > x1 + 6 || o.y < y0 - 6 || o.y > y1 + 6) continue;
+          for (const fx of [0.2, 0.8]) {
+            const gx = o.x * TS + o.w * TS * fx + ox, gy = (o.y + o.h) * TS + 6 + oy;
+            const gr = c.createRadialGradient(gx, gy, 0, gx, gy, 22); gr.addColorStop(0, `rgba(255,190,90,${0.16 * dk.a})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            c.fillStyle = gr; c.fillRect(gx - 22, gy - 22, 44, 44);
+          }
+        }
+        for (const o of m.objs) if (o.kind === 'lamp' || o.kind === 'gardenlamp') { const gx = o.x * TS + 8 + ox, gy = o.y * TS + 14 + oy; const gr = c.createRadialGradient(gx, gy, 0, gx, gy, 26); gr.addColorStop(0, `rgba(255,210,120,${0.14 * dk.a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(gx - 26, gy - 26, 52, 52); }
+        c.globalCompositeOperation = 'source-over';
+      }
       // warm glow tint on interiors at night
     }
     // weather
@@ -251,6 +318,34 @@ export class Renderer {
     if (m.kind === 'dive') {
       c.fillStyle = 'rgba(160,220,255,0.06)';
       for (let i = 0; i < 6; i++) { const x = ((i * 97 + g.time * 8) % (this.vw + 60)) - 30; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 20, 0); c.lineTo(x - 30, this.vh); c.lineTo(x - 50, this.vh); c.fill(); }
+    }
+    // at sea: island names, fog, and the lighthouse beam pointing home
+    if (m.kind === 'ocean') {
+      c.textAlign = 'center'; c.font = 'bold 7px "Trebuchet MS", sans-serif';
+      for (const isl of m.meta.islands || []) {
+        const lx = isl.cx * TS + 8 + ox, ly = (isl.cy - isl.r - 1) * TS + oy;
+        const nm = isl.name || islandName(isl.seed);
+        c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(nm, lx + 0.5, ly + 0.5); c.fillStyle = isl.chain ? '#ffe9a0' : '#ffffff'; c.fillText(nm, lx, ly);
+      }
+      c.textAlign = 'left';
+      if (isFoggy(g)) {
+        const fx = p.x + ox, fy = p.y + oy - 8;
+        const gr = c.createRadialGradient(fx, fy, 30, fx, fy, 140); gr.addColorStop(0, 'rgba(220,226,232,0)'); gr.addColorStop(1, 'rgba(220,226,232,0.92)');
+        c.fillStyle = gr; c.fillRect(0, 0, this.vw, this.vh);
+        // the beam sweeps from home (the shore at the top)
+        const hx = 45 * TS + ox, hy = 0 + oy, a = Math.PI / 2 + Math.sin(g.time * 0.8) * 0.5, len = 700;
+        c.fillStyle = s.flags.lampLit ? 'rgba(255,240,170,0.35)' : 'rgba(255,240,170,0.18)';
+        c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(a - 0.08) * len, hy + Math.sin(a - 0.08) * len); c.lineTo(hx + Math.cos(a + 0.08) * len, hy + Math.sin(a + 0.08) * len); c.fill();
+        if (!s.flags.toldFog) { s.flags.toldFog = true; g.ui.toast('Thick fog! Follow the lighthouse beam north to get home.'); }
+      }
+    }
+    // boss health bar
+    const boss = g.enemies.find((e) => e.type === 'golem');
+    if (boss) {
+      const bw = Math.min(200, this.vw - 40), bx = (this.vw - bw) / 2;
+      c.fillStyle = 'rgba(20,10,20,0.8)'; c.fillRect(bx - 2, 18, bw + 4, 10);
+      c.fillStyle = '#c04aff'; c.fillRect(bx, 20, bw * Math.max(0, boss.hp / boss.maxHp), 6);
+      c.fillStyle = '#ffffff'; c.font = 'bold 7px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.fillText('THE STONE KING', this.vw / 2, 16); c.textAlign = 'left';
     }
     // floating texts (on top of lighting)
     c.textAlign = 'center';

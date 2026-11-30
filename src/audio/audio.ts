@@ -68,14 +68,34 @@ export class Audio {
 
   setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.1); }
 
-  setArea(key: string, night: boolean, rain: boolean) {
+  override: string | null = null;
+  /** A short theme for a villager, generated from their name: used during heart events and story scenes. */
+  villagerTheme(id: string) {
     if (!this.ctx) return;
-    const k = `${key}|${night}|${rain}`;
+    let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const scales = ['major', 'lydian', 'mixo', 'dorian', 'penta'];
+    const progs = [[0, 4, 5, 3], [0, 3, 4, 0], [0, 5, 3, 4], [0, 1, 0, 4], [0, 3, 1, 4]];
+    const envs: Env[] = ['bell', 'pluck', 'soft', 'marimba'];
+    THEMES['npc:' + id] = { bpm: 70 + (h % 30), root: 55 + (h % 10), scale: scales[h % scales.length], prog: progs[(h >> 3) % progs.length], lead: (h >> 5) % 2 ? 'sine' : 'triangle', env: envs[(h >> 7) % envs.length], leadVol: 0.18, bass: 'sine', bassVol: 0.15, padVol: 0.07, density: 0.55, swing: ((h >> 9) % 3) * 0.06 };
+    this.override = 'npc:' + id;
+    this.setArea(this.override, false, false);
+  }
+  clearOverride() { this.override = null; this.themeKey = ''; }
+
+  setArea(key: string, night: boolean, rain: boolean, season = -1) {
+    if (!this.ctx) return;
+    if (this.override && key !== this.override) return;
+    const k = `${key}|${night}|${rain}|${season}`;
     if (k === this.themeKey) return;
     const sameArea = this.themeKey.split('|')[0] === key;
     this.themeKey = k;
     const base = THEMES[key] || THEMES.town;
     let th: Theme = { ...base };
+    // seasonal flavour: bright in spring, swinging in summer, mellow in autumn, slow and bell-like in winter
+    if (season === 0) { th.density += 0.05; th.extra = [...(th.extra || []), 'birds']; th.octave = (th.octave || 0) + (th.env === 'bell' ? 0 : 0); }
+    if (season === 1) { th.swing = (th.swing || 0) + 0.08; th.bpm *= 1.04; th.perc = th.perc || key === 'farm'; }
+    if (season === 2) { if (th.scale === 'major') th.scale = 'dorian'; th.bpm *= 0.92; th.padVol *= 1.2; }
+    if (season === 3) { th.bpm *= 0.85; th.env = 'bell'; th.padVol *= 1.4; th.density *= 0.85; }
     if (night) { th.bpm *= 0.86; th.density *= 0.62; th.leadVol *= 0.8; th.padVol *= 1.3; th.extra = [...(th.extra || []).filter((e) => e !== 'birds' && e !== 'gulls'), ...(['farm', 'town', 'forest', 'mountain', 'station'].includes(key) ? ['crickets'] : [])]; th.perc = false; }
     if (rain) { th.density *= 0.8; th.extra = [...(th.extra || []).filter((e) => e !== 'birds' && e !== 'gulls'), 'rain']; }
     const now = this.ctx.currentTime;

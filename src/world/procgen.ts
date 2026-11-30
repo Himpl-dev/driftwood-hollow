@@ -22,6 +22,10 @@ function largestRegion(m: GameMap, floorT: number): Set<number> {
   return best;
 }
 
+/** Mine bands: each has its own look, enemies and treasure. */
+export function mineTheme(floor: number) { return floor < 15 ? 'earth' : floor < 30 ? 'frozen' : floor < 45 ? 'lava' : 'crystal'; }
+export const BOSS_FLOOR = 50;
+
 function oreFor(floor: number, r: RNG): string | null {
   const v = r.next();
   if (floor < 10) return v < 0.1 ? 'copper' : v < 0.13 ? 'coal' : null;
@@ -30,10 +34,28 @@ function oreFor(floor: number, r: RNG): string | null {
   return v < 0.05 ? 'iron' : v < 0.16 ? 'gold' : v < 0.2 ? 'coal' : v < 0.27 ? 'gem' : null;
 }
 
+function buildBossFloor(s: any): GameMap {
+  const W = 34, H = 26;
+  const m = new GameMap(`mine:${BOSS_FLOOR}`, `The Mines: Floor ${BOSS_FLOOR} (The Stone King's Hall)`, W, H, T.MineWall);
+  m.kind = 'mine'; m.outdoor = false; m.area = 'mine'; m.floor = BOSS_FLOOR;
+  m.meta.theme = 'crystal';
+  m.ellipse(17, 13, 14, 10, T.MineFloor);
+  m.add('ladder_up', 17, 21); m.spot('entry', 17, 20);
+  for (const [x, y] of [[6, 8], [28, 8], [6, 18], [28, 18], [17, 4]]) m.add('decor', x, y, { data: { d: 'crystal', light: true } });
+  m.meta.rocks = 0; m.meta.ladder = false;
+  m.meta.enemies = s.flags.bossDefeated ? [] : [{ type: 'golem', x: 17, y: 9 }];
+  if (s.flags.bossDefeated) { m.add('ladder', 17, 9, { solid: false }); m.meta.ladder = true; }
+  return m;
+}
+
 export function buildMine(floor: number, seed: number, s: any): GameMap {
+  if (floor === BOSS_FLOOR) return buildBossFloor(s);
   const W = 40, H = 30;
-  const m = new GameMap(`mine:${floor}`, `The Mines: Floor ${floor}`, W, H, T.MineWall);
+  const theme = mineTheme(floor);
+  const BAND: Record<string, string> = { earth: 'The Mines', frozen: 'Frozen Caves', lava: 'Lava Caverns', crystal: 'Crystal Grottoes' };
+  const m = new GameMap(`mine:${floor}`, `${BAND[theme]}: Floor ${floor}`, W, H, T.MineWall);
   m.kind = 'mine'; m.outdoor = false; m.area = 'mine'; m.floor = floor;
+  m.meta.theme = theme;
   const r = new RNG(seed * 977 + floor * 131);
   let g = new Array(W * H).fill(0).map((_, i) => {
     const x = i % W, y = Math.floor(i / W);
@@ -53,12 +75,12 @@ export function buildMine(floor: number, seed: number, s: any): GameMap {
   if (floor % 7 === 3) m.ellipse(r.int(10, 30), r.int(8, 22), 3, 2, T.MineFloor);
   const region = largestRegion(m, T.MineFloor);
   for (let i = 0; i < W * H; i++) if (m.tiles[i] === T.MineFloor && !region.has(i)) m.tiles[i] = T.MineWall;
-  // underground pool
-  if (floor % 7 === 3) {
+  // underground pool (lava in the Lava Caverns)
+  if (floor % 7 === 3 || theme === 'lava') {
     const cells = [...region]; const c = cells[Math.floor(r.next() * cells.length)];
     const px = c % W, py = Math.floor(c / W);
     for (let y = py - 1; y <= py + 1; y++) for (let x = px - 2; x <= px + 2; x++) if (m.get(x, y) === T.MineFloor && region.has(m.i(x, y))) m.set(x, y, T.Water);
-    m.meta.fishWhere = 'mine';
+    m.meta.fishWhere = theme === 'lava' ? 'lava' : 'mine';
   }
   // spawn point
   const cells = [...region].filter((i) => {
@@ -75,11 +97,12 @@ export function buildMine(floor: number, seed: number, s: any): GameMap {
     const x = i % W, y = Math.floor(i / W);
     if (Math.abs(x - sx) + Math.abs(y - sy) < 3 || m.get(x, y) !== T.MineFloor || m.objAt(x, y)) continue;
     if (r.next() < 0.17) {
-      const ore = oreFor(floor, r);
+      let ore = oreFor(floor, r);
+      if (theme === 'crystal' && !ore && r.next() < 0.25) ore = 'gem';
       const hp = ore === 'gold' ? 5 : ore === 'iron' ? 4 : ore === 'gem' ? 5 : ore ? 3 : 2;
       m.add('rock', x, y, { hp, data: { ore, mine: true } });
       rocks++;
-    } else if (r.next() < 0.012) {
+    } else if (r.next() < (theme === 'crystal' ? 0.05 : theme === 'frozen' ? 0.02 : 0.012)) {
       m.add('decor', x, y, { data: { d: 'crystal', light: true } });
     }
   }
@@ -87,7 +110,7 @@ export function buildMine(floor: number, seed: number, s: any): GameMap {
   m.meta.ladder = false;
   // enemies
   const count = Math.min(11, 2 + Math.floor(floor / 3));
-  const types = floor < 10 ? ['puff'] : floor < 20 ? ['puff', 'snapper'] : floor < 30 ? ['snapper', 'imp'] : ['imp', 'imp', 'snapper'];
+  const types = theme === 'earth' ? (floor < 8 ? ['puff'] : ['puff', 'snapper']) : theme === 'frozen' ? ['frostsnap', 'frostsnap', 'puff'] : theme === 'lava' ? ['imp', 'magma', 'magma'] : ['shard', 'shard', 'imp'];
   m.meta.enemies = [];
   const far = [...region].filter((i) => Math.abs((i % W) - sx) + Math.abs(Math.floor(i / W) - sy) > 8);
   for (let k = 0; k < count && far.length; k++) {
@@ -115,7 +138,23 @@ export function buildMine(floor: number, seed: number, s: any): GameMap {
 const ISLE_A = ['Isle of', 'Island of', 'Atoll of', 'Cay of', 'Islet of'];
 const ISLE_B = ['Mild Inconvenience', 'Slightly Damp Socks', 'Many Crabs', 'Questionable Coconuts', 'the Sleepy Turtle', 'Whispering Palms', 'Lost Flip-Flops', 'Gentle Breezes', 'Suspicious Seagulls', 'Forgotten Picnics', 'Unexpected Llamas (No Llamas)', 'Sunburn', 'the Grumpy Parrot', 'Polite Waves'];
 
+/**
+ * The island chain: fixed islands that are always out at sea and remember what you did there.
+ * Four of them hide pieces of a pirate map; together they reveal Skull Rock.
+ * Moonlit Isle only rises on the night of the Midsummer Bonfire.
+ */
+export const CHAIN: { seed: number; name: string; x: number; y: number }[] = [
+  { seed: 9001, name: "Gull's Rest", x: 14, y: 14 },
+  { seed: 9002, name: 'Crabclaw Key', x: 76, y: 18 },
+  { seed: 9003, name: 'Driftbone Isle', x: 12, y: 58 },
+  { seed: 9004, name: 'Barnacle Bluff', x: 78, y: 60 },
+  { seed: 9005, name: 'Skull Rock', x: 45, y: 62 },
+  { seed: 9006, name: 'Moonlit Isle', x: 45, y: 36 },
+];
+export const CHAIN_SEEDS = CHAIN.map((c) => c.seed);
+
 export function islandName(seed: number) {
+  const ch = CHAIN.find((c) => c.seed === seed); if (ch) return ch.name;
   const r = new RNG(seed * 7 + 3);
   return `${r.pick(ISLE_A)} ${r.pick(ISLE_B)}`;
 }
@@ -181,6 +220,22 @@ export function buildIsland(key: string, seed: number, s: any): GameMap {
   scat(12, (x, y) => m.add('forage', x, y, { solid: false, data: { item: r.pick(forage) } }), (x, y) => freeLand(x, y));
   if (r.next() < 0.35) scat(1, (x, y) => m.add('forage', x, y, { solid: false, data: { item: 'rainbow_shell' } }), (x, y) => freeLand(x, y, T.Sand));
   scat(3, (x, y) => m.add('digspot', x, y, { solid: false }), (x, y) => freeLand(x, y));
+  // island chain specials
+  const chainIdx = CHAIN_SEEDS.indexOf(seed);
+  if (chainIdx >= 0 && chainIdx < 4) scat(1, (x, y) => m.add('chest', x, y, { data: { id: `frag${chainIdx}`, loot: [['map_fragment', 1]] } }), (x, y) => freeLand(x, y) && Math.abs(x - dx) + Math.abs(y - sy) < 12);
+  if (seed === 9005) {
+    scat(1, (x, y) => { m.add('decor', x - 1, y - 2, { w: 3, h: 2, data: { d: 'skullrock' } }); m.add('chest', x, y + 1, { data: { id: 'skull_treasure', loot: [['pirate_hat', 1], ['pearl', 2], ['golden_mask', 1], ['old_coin', 5], ['gold', 10]] } }); },
+      (x, y) => freeLand(x, y) && freeLand(x - 1, y - 2) && freeLand(x + 1, y - 2) && freeLand(x, y + 1) && freeLand(x - 1, y - 1) && freeLand(x + 1, y - 1));
+    m.meta.forceEnemies = [{ type: 'crab', x: dx - 4, y: sy - 4 }, { type: 'crab', x: dx + 4, y: sy - 5 }];
+  }
+  if (seed === 9006) {
+    m.meta.moonlit = true;
+    scat(10, (x, y) => m.add('forage', x, y, { solid: false, data: { item: 'moonpetal' } }), (x, y) => freeLand(x, y));
+    scat(1, (x, y) => m.add('forage', x, y, { solid: false, data: { item: 'moon_pearl' } }), (x, y) => freeLand(x, y, T.Sand));
+    scat(14, (x, y) => m.add('decor', x, y, { solid: false, data: { d: 'glowflower', light: true } }), (x, y) => freeLand(x, y));
+    m.meta.forceEnemies = [];
+  }
+  if (r.next() < 0.3) scat(1, (x, y) => m.add('forage', x, y, { solid: false, data: { item: 'mystery_relic' } }), (x, y) => freeLand(x, y));
   scat(14, (x, y) => m.add('decor', x, y, { data: { d: 'bush' } }), (x, y) => freeLand(x, y, T.Grass) || freeLand(x, y, T.DarkGrass));
   if (r.next() < 0.55) scat(1, (x, y) => {
     m.add('ruin', x - 1, y - 1, { solid: true });
@@ -196,11 +251,13 @@ export function buildIsland(key: string, seed: number, s: any): GameMap {
       if (freeLand(x, y) && Math.abs(x - dx) + Math.abs(y - sy) > 8) { m.meta.enemies.push({ type: 'crab', x, y }); break; }
     }
   }
+  if (m.meta.forceEnemies) m.meta.enemies = m.meta.forceEnemies;
+  if (seed === 9006) m.area = 'festival';
   m.meta.fishWhere = 'island';
   return m;
 }
 
-export function buildOcean(daySeed: number): GameMap {
+export function buildOcean(daySeed: number, s?: any): GameMap {
   const W = 90, H = 70;
   const m = new GameMap('ocean', 'The Open Sea', W, H, T.DeepSea);
   m.kind = 'ocean'; m.area = 'ocean';
@@ -209,11 +266,23 @@ export function buildOcean(daySeed: number): GameMap {
   m.fill(0, 2, W, 2, T.Water);
   for (let x = 0; x < W; x++) if (r.next() < 0.3) m.set(x, 2, T.Shallow);
   const islands: any[] = [];
-  const n = r.int(3, 5);
+  // the island chain is always in the same place
+  const frags = s ? [0, 1, 2, 3].filter((i) => s.flags['opened_frag' + i]).length : 0;
+  const midsummerNight = s && s.season === 1 && s.day === 12 && s.time >= 1080;
+  for (const c of CHAIN) {
+    if (c.seed === 9005 && frags < 4) continue;
+    if (c.seed === 9006 && !midsummerNight) continue;
+    const rad = c.seed === 9005 ? 3 : 4;
+    m.ellipse(c.x, c.y, rad + 1.6, rad + 1.2, T.Shallow);
+    m.ellipse(c.x, c.y, rad, rad - 0.5, T.Sand);
+    m.ellipse(c.x, c.y, rad - 1.5, rad - 2, c.seed === 9005 ? T.Sand : T.Grass);
+    islands.push({ idx: -1, cx: c.x, cy: c.y, r: rad + 1, seed: c.seed, name: c.name, chain: true });
+  }
+  const n = r.int(2, 4);
   for (let k = 0; k < n; k++) {
     for (let t = 0; t < 100; t++) {
       const cx = r.int(8, W - 9), cy = r.int(16, H - 8), rad = r.int(3, 4);
-      if (islands.some((i) => Math.hypot(i.cx - cx, i.cy - cy) < 18)) continue;
+      if (islands.some((i) => Math.hypot(i.cx - cx, i.cy - cy) < 16)) continue;
       m.ellipse(cx, cy, rad + 1.6, rad + 1.2, T.Shallow);
       m.ellipse(cx, cy, rad, rad - 0.5, T.Sand, () => r.next());
       m.ellipse(cx, cy, rad - 1.5, rad - 2, T.Grass);

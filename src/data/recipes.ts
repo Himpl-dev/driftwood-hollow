@@ -34,4 +34,10 @@ export const CRAFTING: Recipe[] = [
   { id: 'garden_lamp', out: 'garden_lamp', ing: [['wood', 5], ['coal', 1], ['stone', 5]] },
   { id: 'sprinkler', out: 'sprinkler', ing: [['copper', 2], ['stone', 10]] },
   { id: 'quality_sprinkler', out: 'quality_sprinkler', ing: [['iron', 2], ['gold', 1], ['stone', 10]] },
+  { id: 'storage_chest', out: 'storage_chest', ing: [['wood', 50]] },
+  { id: 'preserves_jar', out: 'preserves_jar', ing: [['wood', 50], ['stone', 40], ['coal', 4]] },
+  { id: 'cheese_press', out: 'cheese_press', ing: [['wood', 45], ['stone', 45], ['hardwood', 10], ['copper', 1]] },
+  { id: 'loom', out: 'loom', ing: [['wood', 60], ['fiber', 30], ['sap', 10]] },
+  { id: 'keg', out: 'keg', ing: [['wood', 30], ['copper', 1], ['iron', 1], ['sap', 10]] },
+  { id: 'mayo_machine', out: 'mayo_machine', ing: [['wood', 15], ['stone', 15], ['quartz', 1], ['copper', 1]] },
 ];

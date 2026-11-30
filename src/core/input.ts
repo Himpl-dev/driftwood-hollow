@@ -7,12 +7,15 @@ export class Input {
     window.addEventListener('gamepadconnected', () => this.pollGamepad());
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      const k = e.key.toLowerCase();
+      const raw = e.key.toLowerCase();
+      if (this.capture) { e.preventDefault(); const cb = this.capture; this.capture = null; cb(raw); return; }
+      const k = this.translate(raw);
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(raw)) e.preventDefault();
+      if (!k) return;
       if (!this.down.has(k)) this.pressed.add(k);
       this.down.add(k);
-      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => this.down.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => { const k = this.translate(e.key.toLowerCase()); if (k) this.down.delete(k); });
     window.addEventListener('blur', () => this.down.clear());
     canvas.addEventListener('mousemove', (e) => {
       const r = canvas.getBoundingClientRect();
@@ -33,6 +36,16 @@ export class Input {
   // A = interact/confirm (e), X = use tool (space), B = back/menu (escape), Y = backpack (i),
   // LB/RB = hotbar, Back/Select = journal, Start = menu, D-pad/left stick = move.
   padDown = new Set<string>();
+  /** Held keys from the on-screen touch controls. */
+  touchDown = new Set<string>();
+  /** Physical key -> the default key the game listens for ('' = disabled). Set from settings. */
+  remap = new Map<string, string>();
+  /** Gamepad button index -> game key. */
+  padMap: [number, string][] = [[0, 'e'], [1, 'escape'], [2, ' '], [3, 'i'], [8, 'j'], [9, 'escape'], [12, 'w'], [13, 's'], [14, 'a'], [15, 'd']];
+  /** When set, the next key press is handed to this callback instead of the game (for rebinding). */
+  capture: ((k: string) => void) | null = null;
+  padCapture: ((b: number) => void) | null = null;
+  translate(k: string) { return this.remap.has(k) ? this.remap.get(k)! : k; }
   private padPrev: boolean[] = [];
   private stickPrev = { x: 0, y: 0 };
   padConnected = false;
@@ -43,7 +56,13 @@ export class Input {
     const gp = Array.from(pads).find((p) => p && p.connected);
     if (!gp) { if (this.padConnected) { this.padConnected = false; this.padDown.clear(); } return; }
     if (!this.padConnected) { this.padConnected = true; this.onPadConnect?.(gp.id); }
-    const map: [number, string][] = [[0, 'e'], [1, 'escape'], [2, ' '], [3, 'i'], [8, 'j'], [9, 'escape'], [12, 'w'], [13, 's'], [14, 'a'], [15, 'd']];
+    if (this.padCapture) {
+      const b = gp.buttons.findIndex((x, i) => x.pressed && !this.padPrev[i]);
+      this.padPrev = gp.buttons.map((x) => x.pressed);
+      if (b >= 0) { const cb = this.padCapture; this.padCapture = null; cb(b); }
+      return;
+    }
+    const map = this.padMap;
     const held = new Set<string>();
     for (const [i, k] of map) {
       const p = !!gp.buttons[i]?.pressed;
@@ -61,7 +80,7 @@ export class Input {
     this.padDown = held;
   }
 
-  isDown(...keys: string[]) { return keys.some((k) => this.down.has(k) || this.padDown.has(k)); }
+  isDown(...keys: string[]) { return keys.some((k) => this.down.has(k) || this.padDown.has(k) || this.touchDown.has(k)); }
   wasPressed(...keys: string[]) { return keys.some((k) => this.pressed.has(k)); }
   endFrame() {
     this.pressed.clear();

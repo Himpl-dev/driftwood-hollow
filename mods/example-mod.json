@@ -1,0 +1,21 @@
+{
+  "name": "Kiwi Grove (example mod)",
+  "crops": [
+    { "id": "kiwi", "name": "Kiwi", "seasons": [1, 2], "best": 1, "days": 7, "seedPrice": 70, "sell": 110, "icon": "round", "c": "#8a9a3a", "c2": "#5a6a2a", "regrow": 3 }
+  ],
+  "fish": [
+    { "id": "pike", "name": "River Pike", "sell": 130, "where": ["river"], "seasons": [0, 2, 3], "from": 360, "to": 1200, "diff": 55, "c": "#6a8a5a", "c2": "#3a4a3a" }
+  ],
+  "villagers": [
+    {
+      "id": "nell", "name": "Nell", "title": "Visiting Botanist", "romance": false,
+      "look": { "skin": "#e0b090", "hair": "#4a7a3a", "style": "bun", "shirt": "#e8e0c8", "pants": "#4a5a3a", "glasses": true },
+      "schedule": [{ "t": 360, "at": "town:square_w" }, { "t": 780, "at": "forest:mushrooms" }, { "t": 1080, "at": "cafe:seat8" }],
+      "loves": ["kiwi", "chanterelle"], "likes": ["mushroom", "sunbell"], "hates": ["coal"],
+      "intro": "Oh, hello! I'm Nell. I came to study the plants here and simply never left.",
+      "lines": [["Have you tried growing kiwis? They love a Driftwood summer."], [], [], []],
+      "react": { "love": "Perfect specimen!", "like": "How lovely, thank you.", "meh": "Thanks!", "hate": "Oh dear, no." }
+    }
+  ],
+  "dialogue": { "pippa": ["Someone's been asking for kiwi seeds. Kiwi! In Driftwood Hollow!"] }
+}

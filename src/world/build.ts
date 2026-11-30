@@ -79,7 +79,7 @@ export function buildStation(): GameMap {
   border(m, r, 2, ['oak', 'oak', 'pine']);
   scatter(m, r, 30, 1, 9, 34, 20, (x, y) => tree(m, x, y, r.pick(['oak', 'maple', 'pine'])), (x, y) => m.free(x, y) && GRASSY.has(m.get(x, y)) && Math.abs(x - 17) > 3);
   m.edge(16, 21, 18, 21, 'town', 39, 1, 0);
-  m.spot('arrive', 17, 5);
+  m.spot('arrive', 17, 5); m.spot('cart', 9, 7);
   m.meta.forage = { area: [1, 9, 34, 20], n: 3, items: [['dandelion', 'wild_garlic'], ['sweetberry'], ['blackberry', 'hazelnut'], ['holly']] };
   return m;
 }
@@ -118,6 +118,7 @@ export function buildTown(): GameMap {
   building(m, 64, 22, 6, 4, 'cottage2', undefined, { locked: true });
   building(m, 47, 50, 6, 4, 'cottage3', undefined, { locked: true });
   building(m, 57, 51, 6, 4, 'cottage', undefined, { locked: true });
+  m.add('minecart', 52, 27, { w: 2, h: 1, data: { stop: 'town' } });
 
   m.add('fountain', 39, 33, { w: 3, h: 2 });
   m.add('statue', 33, 23, { w: 2, h: 2 });
@@ -152,7 +153,14 @@ export function buildTown(): GameMap {
   return m;
 }
 
-export function buildFarm(): GameMap {
+export const FARM_TYPES: Record<string, { name: string; desc: string }> = {
+  standard: { name: 'Meadow Farm', desc: 'Plenty of open land for crops. A good all-rounder.' },
+  riverside: { name: 'Riverside Farm', desc: 'A river runs through the fields. Great fishing, a little less farmland.' },
+  hilltop: { name: 'Hilltop Farm', desc: 'A rocky quarry in the corner refills with ore every day.' },
+  forest: { name: 'Woodland Farm', desc: 'Old forest round the edges: wild forage and big stumps regrow daily.' },
+};
+
+export function buildFarm(type = 'standard'): GameMap {
   const m = new GameMap('farm', 'Your Farm', 70, 54);
   m.area = 'farm'; m.farmable = true;
   const r = new RNG(2002);
@@ -161,6 +169,23 @@ export function buildFarm(): GameMap {
   m.fill(33, 10, 2, 18, T.Path);
   m.fill(33, 26, 37, 3, T.Path);
   m.ellipse(56, 43, 4.5, 3.2, T.Water);
+  if (type === 'riverside') {
+    for (let x = 0; x < 70; x++) { const yc = 40 + Math.round(Math.sin(x * 0.12) * 3); m.fill(x, yc, 1, 3, T.Water); }
+    m.fill(33, 37, 2, 10, T.Bridge);
+    m.meta.fishWhere = 'river';
+  }
+  if (type === 'hilltop') {
+    m.fill(3, 36, 22, 15, T.Stone);
+    for (let x = 3; x < 25; x++) m.set(x, 35, T.Cliff);
+    for (let y = 35; y < 51; y++) m.set(25, y, T.Cliff);
+    m.set(25, 43, T.Stone); m.set(25, 44, T.Stone);
+    m.meta.quarry = [4, 37, 24, 50];
+  }
+  if (type === 'forest') m.meta.woods = true;
+  m.meta.type = type;
+  // Dunmore's old greenhouse (ruined until Bertram restores it) and the mine cart stop
+  building(m, 50, 10, 7, 5, 'greenhouse', 'greenhouse', { farmB: 'greenhouse' });
+  m.add('minecart', 62, 24, { w: 2, h: 1, data: { stop: 'farm' } });
   building(m, 30, 5, 7, 5, 'farmhouse', 'house', { farmB: 'house' });
   m.add('bin', 37, 9);
   m.add('mailbox', 29, 9);
@@ -171,14 +196,16 @@ export function buildFarm(): GameMap {
   m.fill(14, 20, 19, 1, T.Path); m.fill(14, 19, 1, 1, T.Path);
   sign(m, 38, 12, "YOUR FARM\nThe last farmer left in a hurry. Something about a goose.\nThe soil is good, though. Grandpa Dunmore always said so.");
 
-  const nearHome = (x: number, y: number) => x >= 22 && x <= 46 && y >= 4 && y <= 21;
+  const nearHome = (x: number, y: number) => (x >= 22 && x <= 46 && y >= 4 && y <= 21) || (x >= 49 && x <= 57 && y >= 9 && y <= 16) || (x >= 61 && x <= 64 && y >= 23 && y <= 25);
   const ok = (x: number, y: number) => m.free(x, y) && GRASSY.has(m.get(x, y)) && !nearHome(x, y) && !(x >= 31 && x <= 36);
   scatter(m, r, 70, 3, 13, 66, 51, (x, y) => tree(m, x, y, r.pick(['oak', 'maple', 'pine'])), ok);
   scatter(m, r, 16, 3, 13, 66, 51, (x, y) => m.add('stump', x, y, { hp: 10, data: { big: true } }), ok);
   scatter(m, r, 8, 3, 13, 64, 49, (x, y) => m.add('boulder', x, y, { w: 2, h: 2, hp: 12 }), (x, y) => ok(x, y) && ok(x + 1, y) && ok(x, y + 1) && ok(x + 1, y + 1));
   scatter(m, r, 120, 3, 13, 66, 51, (x, y) => rock(m, x, y), ok);
   scatter(m, r, 280, 3, 3, 66, 51, (x, y) => m.add('weed', x, y, { hp: 1, data: { v: r.int(0, 2) } }), (x, y) => m.free(x, y) && GRASSY.has(m.get(x, y)) && !(x >= 29 && x <= 37 && y <= 12));
-  border(m, r, 2, ['oak', 'pine', 'maple']);
+  if (type === 'hilltop') scatter(m, r, 40, 4, 37, 24, 50, (x, y) => rock(m, x, y, r.pick(['copper', 'copper', 'iron', 'coal', null])), (x, y) => m.free(x, y) && m.get(x, y) === T.Stone);
+  border(m, r, type === 'forest' ? 5 : 2, ['oak', 'pine', 'maple']);
+  if (type === 'forest') scatter(m, r, 14, 3, 13, 66, 51, (x, y) => m.add('stump', x, y, { hp: 10, data: { big: true } }), ok);
   m.edge(69, 26, 69, 28, 'town', 1, 29, 2);
   m.spot('house_front', 33, 11); m.spot('field', 40, 30); m.spot('porch', 35, 11);
   return m;
@@ -198,6 +225,8 @@ export function buildBeach(): GameMap {
   m.fill(40, 20, 2, 15, T.Dock);
   building(m, 48, 5, 7, 5, 'boatshop', 'boatshop');
   building(m, 12, 5, 6, 4, 'hut', 'home_goldie');
+  building(m, 62, 10, 4, 5, 'lighthouse', 'lighthouse');
+  m.add('minecart', 28, 4, { w: 2, h: 1, data: { stop: 'beach' } });
   m.add('boat', 42, 32, { w: 2, h: 2, data: { dock: true } });
   m.add('divespot', 39, 31, { solid: false });
   m.add('divespot', 42, 29, { solid: false });
@@ -221,6 +250,7 @@ export function buildBeach(): GameMap {
   scatter(m, r, 12, 2, 3, 67, 24, (x, y) => rock(m, x, y), (x, y) => m.free(x, y) && m.get(x, y) === T.Sand && Math.abs(x - 35) > 2 && Math.abs(x - 41) > 2);
   m.edge(34, 0, 36, 0, 'town', 39, 58, 3);
   m.spot('dock_end', 41, 33); m.spot('dock', 40, 22); m.spot('shore', 24, 23); m.spot('tidepools', 9, 22); m.spot('shore2', 30, 22);
+  m.spot('lighthouse_out', 64, 17); m.spot('band', 33, 20); m.spot('band2', 35, 20);
   m.meta.forage = { area: [2, 10, 67, 26], n: 10, sand: true, items: [['clam', 'cockle', 'mussel', 'driftwood'], ['clam', 'cockle', 'coral', 'driftwood'], ['clam', 'mussel', 'coral', 'driftwood'], ['mussel', 'cockle', 'driftwood']] };
   m.meta.fishWhere = 'ocean';
   return m;
@@ -241,6 +271,8 @@ export function buildForest(): GameMap {
   m.fill(33, 24, 14, 3, T.Path);
   m.fill(44, 0, 3, 27, T.Path);
   building(m, 6, 30, 8, 5, 'ranch', 'ranch');
+  building(m, 54, 38, 4, 5, 'tower', 'wizard');
+  m.fill(56, 27, 1, 16, T.Path);
   m.fill(10, 35, 6, 1, T.Path); m.fill(15, 27, 1, 9, T.Path);
   // pasture
   for (let x = 17; x <= 28; x++) { if (x !== 22) m.add('fence', x, 30); m.add('fence', x, 40); }
@@ -266,6 +298,7 @@ export function buildForest(): GameMap {
   m.edge(0, 24, 0, 26, 'town', 78, 29, 1);
   m.edge(44, 0, 46, 0, 'mountain', 29, 38, 3);
   m.spot('river', 29, 20); m.spot('mushrooms', 40, 36); m.spot('ring', 51, 17); m.spot('pasture', 22, 33); m.spot('center', cx, cy);
+  m.spot('tower_out', 57, 44); m.spot('owl', 47, 8);
   m.meta.forage = { area: [1, 1, 62, 48], n: 14, items: [['wild_garlic', 'mushroom', 'dandelion'], ['sweetberry', 'mushroom', 'chanterelle'], ['blackberry', 'hazelnut', 'chanterelle', 'mushroom'], ['holly', 'winter_root']] };
   m.meta.fishWhere = 'river';
   return m;
@@ -289,6 +322,7 @@ export function buildMountain(): GameMap {
   m.fill(49, 13, 1, 11, T.Path);
   m.fill(52, 5, 1, 6, T.Path);
   m.add('standing_stone', 24, 21);
+  m.add('minecart', 33, 7, { w: 2, h: 1, data: { stop: 'mountain' } });
   m.meta.lantern = { x: 25, y: 21 };
   sign(m, 36, 7, 'THE MINES\nEst. ages ago. Rocks: yes. Critters: also yes.\nA lift stops every 5 floors.');
   sign(m, 50, 6, 'Summit trail. Lovely views. Mild existential dread at night.');
@@ -389,7 +423,7 @@ export function buildInterior(id: string, s: any): GameMap | null {
       decor(m, 'desk', 6, 4, 2, 1);
       for (const x of [3, 6, 9]) decor(m, 'schooldesk', x, 7);
       decor(m, 'bookcase', 11, 2, 2, 1); decor(m, 'plant', 1, 2); decor(m, 'globe', 2, 4);
-      m.spot('teacher', 7, 3); m.spot('desk1', 3, 6); m.spot('desk2', 6, 6); m.spot('desk3', 9, 6);
+      m.spot('teacher', 7, 3); m.spot('desk1', 3, 6); m.spot('desk2', 6, 6); m.spot('desk3', 9, 6); m.spot('desk4', 11, 5); m.spot('desk5', 12, 7);
       m.add('sign', 12, 6, { data: { text: "TODAY'S LESSON (in chalk):\n\"Crops THRIVE in their favourite season.\nTurnips: Spring. Pumpkins: Autumn. Cabbages: Winter.\nHomework: be kind to a beetle.\"" } });
       return m;
     }
@@ -412,6 +446,29 @@ export function buildInterior(id: string, s: any): GameMap | null {
       m.add('sign', 6, 8, { data: { text: 'DRIFTWOOD HOLLOW MUSEUM\nFounded by Mayor Bramble (with Founder Greeb in spirit).\nDonate artifacts and minerals at the lectern.\nPlease do not lick the exhibits. Yes, Wren, that means you.' } });
       return m;
     }
+    case 'lighthouse': {
+      m = room(id, 'The Lighthouse', 10, 9, T.Stone);
+      decor(m, 'stairs', 7, 2, 2, 2); decor(m, 'bed2', 1, 2, 1, 2); decor(m, 'cafetable', 4, 3); decor(m, 'anchor', 3, 2);
+      m.add('lightlamp', 5, 2, { data: {} });
+      m.spot('in', 4, 5); m.spot('lamp', 6, 3);
+      return m;
+    }
+    case 'wizard': {
+      m = room(id, "Mortimer's Tower", 10, 9, T.Carpet);
+      decor(m, 'bookcase', 1, 2, 2, 1); decor(m, 'bookcase', 7, 2, 2, 1); decor(m, 'cauldron', 4, 3, 1, 1, true, { light: true }); decor(m, 'crystalball', 6, 4, 1, 1, true, { light: true });
+      decor(m, 'stairs', 3, 2, 1, 1);
+      m.spot('in', 5, 5);
+      return m;
+    }
+    case 'greenhouse': {
+      m = room(id, 'Greenhouse', 16, 12, T.Stone);
+      m.area = 'home'; m.farmable = true; m.meta.greenhouse = true;
+      m.fill(2, 3, 12, 7, T.Tilled);
+      for (let x = 2; x < 14; x++) m.set(x, 6, T.Stone);
+      decor(m, 'plant', 1, 2); decor(m, 'plant', 14, 2); decor(m, 'barrel', 1, 10);
+      m.add('sign', 14, 10, { data: { text: "DUNMORE'S GREENHOUSE\nAnything grows in here, any time of year. Nothing withers.\nNo thriving bonus, though. Plants still like a proper season." } });
+      return m;
+    }
     case 'house': return buildHouse(s);
     case 'coop': return buildAnimalHouse('coop', s);
     case 'barn': return buildAnimalHouse('barn', s);
@@ -429,6 +486,10 @@ export function buildHouse(s: any): GameMap {
   decor(m, 'calendar', 4, 1, 1, 1, false);
   decor(m, 'mirror', lvl === 0 ? 7 : 9, 1, 1, 1, false);
   if (!s.flags.gotTools) m.add('chest', w - 3, 5, { data: { id: 'toolbox', loot: [] } });
+  // nursery: a crib for babies, spots for older children
+  m.spot('child0', Math.floor(w / 2) + 1, h - 4); m.spot('child1', Math.floor(w / 2) + 3, h - 4);
+  const babies = (s.children || []).filter((c: any) => c.stage === 'baby');
+  babies.forEach((_: any, i: number) => decor(m, 'crib', w - 4 - i * 2, h - 3));
   if (lvl === 0) decor(m, 'stove', w - 3, 2);
   if (lvl >= 1) { decor(m, 'stove', w - 5, 2); decor(m, 'counter', w - 4, 2, 2, 1); decor(m, 'window', w - 8, 1, 2, 1, false); }
   if (lvl >= 2) { m.fill(2, h - 6, 6, 4, T.Carpet); decor(m, 'window', 10, 1, 2, 1, false); }
@@ -495,6 +556,9 @@ export function decorateFestival(m: GameMap, f: any) {
     else m.spot('fest_' + i, host.x, host.y);
   }
 }
+
+/** Fixed spot for the merchant's cart (Fridays only). */
+export function addMerchantCart(m: GameMap) { if (m.free(7, 6, 2, 1)) decor(m, 'merchantcart', 7, 6, 2, 1); }
 
 export function buildAnimalHouse(kind: 'coop' | 'barn', s: any): GameMap {
   const lvl = kind === 'coop' ? s.coopLvl : s.barnLvl;

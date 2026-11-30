@@ -25,6 +25,8 @@ export class GameMap {
   kind: 'normal' | 'mine' | 'ocean' | 'dive' | 'island' = 'normal';
   floor = 0;
   meta: any = {};
+  /** Bumped whenever tiles change, so the renderer knows to redraw its cached ground. */
+  ver = 0;
 
   constructor(public id: string, public name: string, public w: number, public h: number, fill: number = T.Grass) {
     this.tiles = new Uint8Array(w * h).fill(fill);
@@ -33,7 +35,7 @@ export class GameMap {
   i(x: number, y: number) { return y * this.w + x; }
   inb(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
   get(x: number, y: number): number { return this.inb(x, y) ? this.tiles[this.i(x, y)] : T.Void; }
-  set(x: number, y: number, t: number) { if (this.inb(x, y)) this.tiles[this.i(x, y)] = t; }
+  set(x: number, y: number, t: number) { if (this.inb(x, y) && this.tiles[this.i(x, y)] !== t) { this.tiles[this.i(x, y)] = t; this.ver++; } }
   fill(x: number, y: number, w: number, h: number, t: number) {
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.set(xx, yy, t);
   }
@@ -98,7 +100,7 @@ export class GameMap {
     };
   }
   restore(d: any) {
-    this.tiles = Uint8Array.from(d.tiles);
+    this.tiles = Uint8Array.from(d.tiles); this.ver++;
     this.objs = []; this.grid.fill(null);
     for (const o of d.objs) this.add(o.kind, o.x, o.y, o);
     this.watered = new Set(d.watered || []);

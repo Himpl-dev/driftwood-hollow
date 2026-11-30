@@ -1,6 +1,7 @@
 import type { Game } from './game';
 import { NPC_BY_ID } from '../data/npcs';
 import { portraitURL } from '../render/art';
+import { findPath } from './entities';
 
 // ======================= MAYOR'S FARM TOUR =======================
 interface Stop { at: [number, number]; dir: number; mayor: [number, number]; mark: [number, number]; pages: string[]; }
@@ -54,21 +55,40 @@ function tourStop(g: Game, i: number) {
   const st = STOPS[i];
   if (!st) return endTour(g, false);
   const mayor = g.npc('bramble');
-  g.transitioning = true; g.ui.fade(true);
-  setTimeout(() => {
-    clearTile(g, 'farm', st.at[0], st.at[1]); clearTile(g, 'farm', st.mayor[0], st.mayor[1]);
-    g.enterMap('farm', st.at[0], st.at[1], st.dir);
-    mayor.place('farm', st.mayor[0], st.mayor[1]); mayor.freeze = 9999;
+  const def = NPC_BY_ID.bramble;
+  const last = i === STOPS.length - 1;
+  const talk = () => {
     const dx = g.player.x - mayor.x, dy = g.player.y - mayor.y; mayor.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
-    g.marker = { map: 'farm', x: st.mark[0], y: st.mark[1] };
-    g.ui.fade(false); g.transitioning = false;
-    const def = NPC_BY_ID.bramble;
-    const last = i === STOPS.length - 1;
+    g.player.dir = st.dir;
     g.ui.dialog(def.name, st.pages, {
       portrait: portraitURL(def.look, def.id), sub: `Farm tour · ${i + 1}/${STOPS.length}`,
       choices: last ? [{ label: 'Thanks, Mayor!', fn: () => endTour(g, false) }] : [{ label: 'Next stop ▶', fn: () => tourStop(g, i + 1) }, { label: 'Skip the rest of the tour', fn: () => endTour(g, true) }],
     });
-  }, 350);
+  };
+  clearTile(g, 'farm', st.at[0], st.at[1]); clearTile(g, 'farm', st.mayor[0], st.mayor[1]);
+  if (i === 0 || g.map.id !== 'farm') {
+    // arriving from the station: fade onto the farm
+    g.transitioning = true; g.ui.fade(true);
+    setTimeout(() => {
+      g.enterMap('farm', st.at[0], st.at[1], st.dir);
+      mayor.place('farm', st.mayor[0], st.mayor[1]); mayor.freeze = 9999;
+      g.marker = { map: 'farm', x: st.mark[0], y: st.mark[1] };
+      g.ui.fade(false); g.transitioning = false;
+      talk();
+    }, 350);
+    return;
+  }
+  // between stops: the Mayor leads the way and you walk with him
+  g.marker = { map: 'farm', x: st.mark[0], y: st.mark[1] };
+  const path = findPath(g.map, mayor.tx, mayor.ty, st.mayor[0], st.mayor[1], 9000);
+  if (path) mayor.path = path; else mayor.place('farm', st.mayor[0], st.mayor[1]);
+  mayor.freeze = 9999;
+  g.walkTo(st.at[0], st.at[1], () => {
+    // wait for the Mayor to catch up if he's still walking (give up waiting after a few seconds)
+    let tries = 0;
+    const wait = () => { if (!g.s.flags.touring || g.map.id !== 'farm') return; if (mayor.path.length && tries++ < 30) setTimeout(wait, 150); else { mayor.path = []; mayor.place('farm', st.mayor[0], st.mayor[1]); talk(); } };
+    wait();
+  });
 }
 
 function endTour(g: Game, skipped: boolean) {

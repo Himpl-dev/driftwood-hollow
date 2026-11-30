@@ -2,6 +2,7 @@ import { T } from '../world/tiles';
 import { mulberry32 } from '../core/rng';
 import { ITEMS, CROPS, MUSEUM_IDS as MUSEUM_ORDER } from '../data/items';
 import type { Obj } from '../world/map';
+import { specialBuilding, drawObjExtra, decorExtra, furnExtra, iconExtra, drawEnemyExtra, shadowOffset } from './art2';
 
 export type C = CanvasRenderingContext2D;
 export interface Look { skin: string; hair: string; style: string; shirt: string; pants: string; hat?: string; beard?: string; glasses?: boolean; dress?: boolean; eyes?: string; kid?: boolean; }
@@ -330,6 +331,8 @@ function emblem(c: C, e: string, x: number, y: number) {
 }
 
 function buildingSprite(style: string, W: number, H: number, level: number, night: boolean) {
+  const special = specialBuilding(style, W, H, level, night);
+  if (special) return special;
   const ruined = (style === 'coop' || style === 'barn') && level === 0;
   const st0 = style === 'farmhouse' && level === 0 ? STYLES.cabin : STYLES[style] || STYLES.cottage;
   return cached(`bld_${style}_${W}_${H}_${level}_${night}`, W, H + 24, (c) => {
@@ -467,7 +470,7 @@ export function paintFurn(c: C, id: string, W: number, H: number, ox = 0, oy = 0
     }
     case 'museum_bust': R(c, ox + 3, b - 5, 10, 5, '#b0b0b0'); R(c, ox + 5, b - 12, 6, 7, '#e8e8e8'); disc(c, ox + 8, b - 15, 3, '#f0f0f0'); break;
     case 'golden_statue': R(c, ox + 3, b - 4, 10, 4, '#a07010'); R(c, ox + 5, b - 14, 6, 10, '#ffd23a'); disc(c, ox + 8, b - 16, 2, '#ffe060'); R(c, ox + 6, b - 28, 4, 12, '#ffd23a'); R(c, ox + 4, b - 17, 8, 1, '#ffd23a'); break;
-    default: R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
+    default: if (!furnExtra(c, id, W, H, ox, oy)) R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
   }
 }
 
@@ -516,7 +519,7 @@ function decorDraw(c: C, o: Obj, x: number, y: number, env: Env) {
     case 'scarecrowdecor': drawScarecrow(c, x, y, true); break;
     case 'wreck': R(c, x, y + 10, W, H - 10, '#5a3e24'); R(c, x + 4, y + 6, W - 8, 6, '#6a4a2a'); R(c, x + 20, y - 14, 3, 24, '#4a3020'); R(c, x + 8, y + 16, 6, 6, '#2a1a10'); break;
     default:
-      paintFurn(c, d, W, H, x, y);
+      if (!decorExtra(c, d, x, y, W, H, env)) paintFurn(c, d, W, H, x, y);
   }
 }
 
@@ -531,7 +534,8 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
   const shake = d.shake ? Math.sin(env.t * 60) * d.shake : 0;
   switch (o.kind) {
     case 'tree': {
-      oval(c, x + 8, y + 13, 9, 3, 'rgba(10,30,10,0.22)');
+      const sh = shadowOffset(env);
+      if (sh) oval(c, x + 8 + sh.dx, y + 13, Math.round(9 * sh.len), 3, `rgba(10,30,10,${0.22 * sh.a})`);
       c.drawImage(treeSprite(d.t || 'oak', env.season, (o.x * 7 + o.y * 13) % 3), Math.round(x - 8 + shake), y - 32);
       break;
     }
@@ -567,9 +571,11 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
     case 'building': {
       if (d.style === 'fishpond') { c.drawImage(pondSprite(env.s.pondLvl, env.s.pondLvl ? env.frame : 0), x, y); break; }
       let lvl = 1;
-      if (d.farmB === 'house') lvl = env.s.houseLvl; else if (d.farmB === 'coop') lvl = env.s.coopLvl; else if (d.farmB === 'barn') lvl = env.s.barnLvl;
-      c.fillStyle = 'rgba(10,20,10,0.2)'; c.fillRect(x + 6, y + o.h * 16 - 2, o.w * 16 - 2, 4); c.fillRect(x + o.w * 16 - 2, y + 6, 4, o.h * 16 - 6);
-      c.drawImage(buildingSprite(d.style, o.w * 16, o.h * 16, lvl, env.night), x, y - 24);
+      if (d.farmB === 'house') lvl = env.s.houseLvl; else if (d.farmB === 'coop') lvl = env.s.coopLvl; else if (d.farmB === 'barn') lvl = env.s.barnLvl; else if (d.farmB === 'greenhouse') lvl = env.s.greenhouseLvl || 0;
+      const sh = shadowOffset(env);
+      if (sh) { c.fillStyle = `rgba(10,20,10,${0.2 * sh.a})`; c.fillRect(x + 4 + sh.dx, y + o.h * 16 - 2, o.w * 16, 4); if (sh.dx > 0) c.fillRect(x + o.w * 16, y + 6, sh.dx, o.h * 16 - 4); else if (sh.dx < 0) c.fillRect(x + sh.dx, y + 6, -sh.dx, o.h * 16 - 4); }
+      const spr = buildingSprite(d.style, o.w * 16, o.h * 16, lvl, env.night);
+      c.drawImage(spr, x, y - (spr.height - o.h * 16));
       break;
     }
     case 'fence': R(c, x + 6, y + 2, 4, 13, '#a07a4a'); R(c, x + 6, y + 2, 4, 1, '#c09a6a'); R(c, x, y + 5, 16, 2, '#b08a5a'); R(c, x, y + 10, 16, 2, '#b08a5a'); break;
@@ -641,7 +647,7 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
       break;
     }
     case 'lectern': R(c, x + 6, y + 6, 4, 10, '#6a4020'); R(c, x + 2, y + 2, 12, 6, '#8a5a30'); R(c, x + 3, y + 3, 10, 3, '#f0e8d0'); R(c, x + 4, y + 14, 8, 2, '#4a2a10'); break;
-    default: R(c, x + 2, y + 2, 12, 12, '#ff00ff');
+    default: if (!drawObjExtra(c, o, x, y, env)) R(c, x + 2, y + 2, 12, 12, '#ff00ff');
   }
 }
 
@@ -805,6 +811,7 @@ export function drawHeldTool(c: C, tool: string, fx: number, fy: number, dir: nu
   const ang = base - (dir === 1 ? -1 : 1) * (1.2 - p * 2.0);
   c.rotate(ang);
   if (tool === 'can') { R(c, 2, -3, 7, 6, '#5a8ac0'); R(c, 9, -2, 4, 2, '#5a8ac0'); }
+  else if (tool === 'net') { R(c, 0, -1, 12, 1, '#7a5230'); c.strokeStyle = 'rgba(232,232,224,0.9)'; c.beginPath(); c.arc(15, -1, 4, 0, Math.PI * 2); c.stroke(); }
   else if (tool === 'rod') { R(c, 0, -1, 18, 1, '#a07040'); }
   else if (tool === 'sword') { R(c, 0, -1, 4, 3, '#6a4a2a'); R(c, 3, -2, 2, 5, '#d0a040'); R(c, 5, -1, 11, 2, col === '#8a8a8a' ? '#c0c0c8' : col); }
   else {
@@ -909,6 +916,7 @@ export function drawEnemy(c: C, type: string, fx: number, fy: number, t: number,
   oval(c, x, y - 1, 5, 1, 'rgba(0,0,0,0.3)');
   const b = Math.round(Math.abs(Math.sin(t * 6)) * 2);
   const tint = (col: string) => (hurt ? '#ffffff' : col);
+  if (drawEnemyExtra(c, type, x, y, t, hurt)) return;
   switch (type) {
     case 'puff':
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + t; disc(c, x + Math.round(Math.cos(a) * 4), y - 7 - b + Math.round(Math.sin(a) * 4), 2, tint('#8a8090')); }
@@ -1010,6 +1018,7 @@ function paintIcon(c: C, id: string, lvl: number) {
     case 'gardenlamp': R(c, 7, 6, 2, 9, '#4a4a50'); R(c, 4, 1, 8, 6, '#4a4a50'); R(c, 5, 2, 6, 4, a); R(c, 5, 14, 6, 1, '#4a4a50'); break;
     case 'compost': R(c, 3, 4, 10, 11, '#c8a870'); R(c, 3, 4, 10, 2, '#a08050'); R(c, 4, 7, 8, 7, a); R(c, 6, 9, 2, 2, b); R(c, 9, 11, 2, 1, b); break;
     default: {
+      if (iconExtra(c, d.icon, a, b, id)) break;
       const f = d.furn;
       if (f) {
         const W = f.w * 16, H = f.h * 16;
@@ -1038,7 +1047,20 @@ export function itemIconURL(id: string, lvl = 0) {
 }
 
 /** A detailed 32x32 head-and-shoulders portrait for dialogue boxes and the relationships list. */
-export function drawPortrait(c: C, L: Look) {
+export type Expr = 'neutral' | 'happy' | 'sad' | 'surprised' | 'blush' | 'angry';
+/** Pick a facial expression from the words in a line (explicit [happy] style tags win). */
+export function exprFor(text: string): Expr {
+  const tag = /^\[(happy|sad|surprised|blush|angry|neutral)\]/.exec(text);
+  if (tag) return tag[1] as Expr;
+  if (/\b(love|adore|blush|sweetheart|darling|kiss|marry|romantic|♥)\b/i.test(text)) return 'blush';
+  if (/\b(whoa|wow|gasps?|what\?!|really\?!|seriously\?|no way)\b|\?!|!\?/i.test(text)) return 'surprised';
+  if (/\b(sorry|sad|miss(ed)?|lonely|alone|cry|tears|lost|terrible|ugh|no\. no)\b|\.\.\.$/i.test(text)) return 'sad';
+  if (/\b(no\.|absolutely not|how dare|yuck|ew)\b/i.test(text)) return 'angry';
+  if (/!|\bha\b|haha|great|wonderful|perfect|best|splendid|lovely|thank/i.test(text)) return 'happy';
+  return 'neutral';
+}
+
+export function drawPortrait(c: C, L: Look, expr: Expr = 'neutral') {
   const skin = L.skin, skinD = shade(skin, -0.15), skinL = shade(skin, 0.12);
   const hair = L.hair, hairD = shade(hair, -0.22), hairL = shade(hair, 0.22);
   const eye = L.eyes || '#3a2a1a';
@@ -1063,20 +1085,39 @@ export function drawPortrait(c: C, L: Look) {
   R(c, 6, 14 + ky, 2, 4, skinD); R(c, 24, 14 + ky, 2, 4, skinD); // ears
   R(c, 6, 15 + ky, 1, 2, shade(skin, -0.3));
   // eyes (whites, iris, pupil, sparkle)
-  const ew = kid ? 4 : 4, eh = kid ? 4 : 3;
+  const ew = 4, eh = expr === 'surprised' ? 4 : kid ? 4 : 3;
+  const ey = 14 + ky - (expr === 'surprised' ? 1 : 0);
   for (const ex of [10, 18]) {
-    R(c, ex, 14 + ky, ew, eh, '#ffffff');
-    R(c, ex + 1, 14 + ky, 2, eh, eye); R(c, ex + 1, 15 + ky, 2, 1, shade(eye, -0.4));
-    R(c, ex + 1, 14 + ky, 1, 1, '#ffffff');
-    R(c, ex, 13 + ky, ew, 1, shade(skin, -0.3));           // upper lid line
+    if (expr === 'happy' || expr === 'blush') {
+      // smiling eyes: closed upward arcs
+      R(c, ex, ey + 1, ew, 1, shade(eye, -0.3)); R(c, ex, ey + 2, 1, 1, shade(eye, -0.3)); R(c, ex + ew - 1, ey + 2, 1, 1, shade(eye, -0.3));
+      continue;
+    }
+    R(c, ex, ey, ew, eh, '#ffffff');
+    R(c, ex + 1, ey, 2, eh, eye); R(c, ex + 1, ey + 1, 2, 1, shade(eye, -0.4));
+    R(c, ex + 1, ey, 1, 1, '#ffffff');
+    R(c, ex, ey - 1, ew, 1, shade(skin, -0.3));             // upper lid line
+    if (expr === 'sad') R(c, ex, ey, ew, 1, shade(skin, -0.1));
   }
-  // eyebrows
+  // eyebrows (angle depends on expression)
   const brow = L.style === 'bald' ? shade(skin, -0.35) : hairD;
-  R(c, 9, 11 + ky, 5, 1, brow); R(c, 18, 11 + ky, 5, 1, brow); R(c, 9, 12 + ky, 1, 1, brow); R(c, 22, 12 + ky, 1, 1, brow);
+  const by = 11 + ky - (expr === 'surprised' ? 2 : 0);
+  if (expr === 'sad') { R(c, 9, by + 1, 2, 1, brow); R(c, 11, by, 3, 1, brow); R(c, 18, by, 3, 1, brow); R(c, 21, by + 1, 2, 1, brow); }
+  else if (expr === 'angry') { R(c, 9, by, 2, 1, brow); R(c, 11, by + 1, 3, 1, brow); R(c, 18, by + 1, 3, 1, brow); R(c, 21, by, 2, 1, brow); }
+  else { R(c, 9, by, 5, 1, brow); R(c, 18, by, 5, 1, brow); R(c, 9, by + 1, 1, 1, brow); R(c, 22, by + 1, 1, 1, brow); }
   // nose, mouth, blush
   R(c, 15, 16 + ky, 2, 3, skinD); R(c, 15, 16 + ky, 1, 2, skinL); R(c, 14, 19 + ky, 4, 1, shade(skin, -0.22));
-  R(c, 13, 21 + ky, 6, 1, '#a8504a'); R(c, 12, 20 + ky, 1, 1, '#a8504a'); R(c, 19, 20 + ky, 1, 1, '#a8504a'); R(c, 14, 22 + ky, 4, 1, shade(skin, -0.08));
-  c.fillStyle = 'rgba(240,110,110,0.35)'; c.fillRect(8, 18 + ky, 3, 2); c.fillRect(21, 18 + ky, 3, 2);
+  const lip = '#a8504a';
+  switch (expr) {
+    case 'happy': case 'blush': R(c, 12, 20 + ky, 8, 1, lip); R(c, 13, 21 + ky, 6, 1, '#7a2a2a'); R(c, 14, 22 + ky, 4, 1, lip); R(c, 11, 19 + ky, 1, 1, lip); R(c, 20, 19 + ky, 1, 1, lip); break;
+    case 'sad': R(c, 13, 21 + ky, 6, 1, lip); R(c, 12, 22 + ky, 1, 1, lip); R(c, 19, 22 + ky, 1, 1, lip); break;
+    case 'surprised': R(c, 14, 20 + ky, 4, 1, lip); R(c, 14, 21 + ky, 1, 2, lip); R(c, 17, 21 + ky, 1, 2, lip); R(c, 15, 21 + ky, 2, 2, '#5a1a1a'); R(c, 14, 23 + ky, 4, 1, lip); break;
+    case 'angry': R(c, 13, 21 + ky, 6, 1, lip); break;
+    default: R(c, 13, 21 + ky, 6, 1, lip); R(c, 12, 20 + ky, 1, 1, lip); R(c, 19, 20 + ky, 1, 1, lip); R(c, 14, 22 + ky, 4, 1, shade(skin, -0.08));
+  }
+  c.fillStyle = expr === 'blush' ? 'rgba(240,90,110,0.7)' : 'rgba(240,110,110,0.35)'; c.fillRect(8, 18 + ky, 3, 2); c.fillRect(21, 18 + ky, 3, 2);
+  if (expr === 'sad') { c.fillStyle = 'rgba(120,190,255,0.8)'; c.fillRect(11, 18 + ky, 1, 2); }
+  if (expr === 'angry') { R(c, 23, 6 + ky, 3, 1, '#e04a3a'); R(c, 24, 5 + ky, 1, 3, '#e04a3a'); }
   // beard
   if (L.beard) {
     const b = L.beard, bd = shade(b, -0.22);
@@ -1124,12 +1165,12 @@ export function drawPortrait(c: C, L: Look) {
   }
 }
 
-export function portraitURL(L: Look, key: string) {
-  const k = 'portrait_' + key + JSON.stringify(L);
+export function portraitURL(L: Look, key: string, expr: Expr = 'neutral') {
+  const k = 'portrait_' + key + expr + JSON.stringify(L);
   let u = urlCache.get(k);
   if (!u) {
     const small = mk(32, 32); const sc = small.getContext('2d')!;
-    drawPortrait(sc, L);
+    drawPortrait(sc, L, expr);
     const big = mk(96, 96); const c = big.getContext('2d')!; c.imageSmoothingEnabled = false;
     const g = c.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, '#f4dfae'); g.addColorStop(1, '#e2c48a');
     c.fillStyle = g; c.fillRect(0, 0, 96, 96);

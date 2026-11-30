@@ -13,6 +13,8 @@ export interface NpcDef {
   spouse?: string[];
   react: { love: string; like: string; meh: string; hate: string };
   shop?: string;
+  /** Days of the week (0 = Mon ... 6 = Sun) this villager is in town. Absent = every day. */
+  days?: number[];
 }
 
 const h = (hh: number, mm = 0) => hh * 60 + mm;
@@ -289,6 +291,50 @@ NPCS.push(
       ["Driftwood Hollow's a better place with you in it. That's official. Postmarked and everything."],
     ],
     react: r4('Now that\'s a delivery I\'m happy to sign for!', 'Ta very much!', 'Thanks, friend.', 'Return to sender, I think.'),
+  },
+);
+NPCS.push(
+  {
+    id: 'fennick', name: 'Fennick', title: 'Travelling Merchant (Fridays)', romance: false, shop: 'merchant', days: [4],
+    look: { skin: '#c88a5a', hair: '#8a3a2a', style: 'curly', shirt: '#6a3a8a', pants: '#3a2a2a', hat: 'top', beard: '#8a3a2a', eyes: '#2a6a3a' },
+    schedule: [{ t: h(6), at: 'station:cart' }],
+    loves: ['emerald', 'old_coin', 'golden_mask', 'wine'], likes: ['coffee', 'amethyst', 'cheese', 'jam'], hates: ['sock', 'hay'],
+    intro: "Fennick's the name, rare goods the game! I roll into Driftwood Halt every Friday on the morning train. Seeds from distant lands, curios, the occasional slightly haunted teapot. Browse!",
+    lines: [
+      ['Every Friday, a different selection. Miss a week, miss a treasure. That\'s my slogan. I paid a poet for it.', 'I once sold a duck to a duke. The duck is now a baron. Long story.', 'Where am I the rest of the week? Here and there. Mostly there.'],
+      ["You've got a collector's eye, {player}. I can always tell. It squints at bargains."],
+      ['For you, a special price! The same price, but said warmly.'],
+      ['When I retire, I\'ll open a shop here. A shop that stays still. Imagine!'],
+    ],
+    react: r4('A treasure! You have exquisite taste, friend.', 'Ah, very nice. Thank you!', 'A gift! How generous.', "I'll... find a buyer for this. Somewhere far away."),
+  },
+  {
+    id: 'isolde', name: 'Isolde', title: 'Lighthouse Keeper', romance: false,
+    look: { skin: '#e0b090', hair: '#e8e0d0', style: 'braids', shirt: '#2a3a5a', pants: '#3a3a3a', eyes: '#3a6a8a', hat: 'beanie' },
+    schedule: [{ t: h(6), at: 'lighthouse:in' }, { t: h(10), at: 'beach:lighthouse_out' }, { t: h(14), at: 'lighthouse:in' }, { t: h(19), at: 'lighthouse:lamp' }],
+    loves: ['moon_jelly', 'fish_stew', 'coal', 'fire_quartz'], likes: ['coffee', 'sardine', 'coral', 'bread', 'tea'], hates: ['sock', 'seaweed'],
+    intro: "Isolde. I keep the light. Forty years now. Ships don't need it much anymore, but fog doesn't care what century it is. Mind the stairs. There are a hundred and twelve.",
+    lines: [
+      ['If you sail in the fog, look for my beam. It always points home.', "The sea talks if you listen. Mostly it says 'whoosh'. Occasionally 'splash'.", 'Silas and Desmond used to play shanties on the rocks below. Terrible singers. I miss it.'],
+      ["The lamp eats coal like a hungry goat. And it hasn't had a proper lens since the storm of '89."],
+      ["You've a good heart, {player}. You remind me of the old keeper. She talked to the gulls too."],
+      ["When my eyes go, I'd like someone to keep the light burning. I think you'd do."],
+    ],
+    react: r4('Oh. Oh, that is lovely. Thank you, dear.', 'Very kind.', 'Mm. Thank you.', 'The gulls can have this.'),
+  },
+  {
+    id: 'mortimer', name: 'Old Mortimer', title: 'Retired Wizard', romance: false,
+    look: { skin: '#e8c8a8', hair: '#f0f0f8', style: 'long', shirt: '#3a3a8a', pants: '#2a2a5a', beard: '#f0f0f8', glasses: true, hat: 'top', eyes: '#6a4a9a' },
+    schedule: [{ t: h(6), at: 'wizard:in' }, { t: h(11), at: 'forest:tower_out' }, { t: h(15), at: 'wizard:in' }],
+    loves: ['prismatic_shard', 'amethyst', 'mystery_relic', 'moon_pearl'], likes: ['quartz', 'mushroom', 'chanterelle', 'coffee', 'stardust'], hates: ['sock', 'turnip'],
+    intro: "Ah! A visitor! Mortimer. Wizard. Retired. I mostly do crosswords now, and identify old relics for anyone who brings them. Hold one out to me and I'll tell you what it is.",
+    lines: [
+      ["Magic's mostly paperwork. Nobody tells you that at wizard school.", "I turned a man into a newt once. He got better. He's the Mayor now. Don't tell him.", "Bring me Unidentified Relics. I'll clean them up and tell you what they are. Usually something for that museum."],
+      ['The secret creatures? Oh yes. I know them all. The Mossling owes me a fiver.', 'Wren visits me with questions. Excellent questions. Terrible spelling.'],
+      ['You have a spark about you, {player}. Not magic. Curiosity. Better, really.'],
+      ['When I go, this tower is yours. Mind the cauldron. It bites.'],
+    ],
+    react: r4('Splendid! A most magical gift!', 'Ooh, how thoughtful.', 'Thank you, young one.', 'Hmm. I could turn this into something else. Something better.'),
   },
 );
 Object.assign(NPCS.find((n) => n.id === 'wren')!.look, { kid: true });

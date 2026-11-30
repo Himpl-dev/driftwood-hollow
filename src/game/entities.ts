@@ -6,6 +6,7 @@ export class Npc {
   map = ''; x = 0; y = 0; dir = 0; frame = 0; anim = 0; moving = false;
   path: { x: number; y: number }[] = [];
   targetKey = ''; freeze = 0; wanderT = 3;
+  emote: { type: string; t: number } | null = null;
   constructor(public def: NpcDef) {}
   get tx() { return Math.floor(this.x / 16); }
   get ty() { return Math.floor((this.y - 1) / 16); }
@@ -25,6 +26,10 @@ export const ENEMY_STATS: Record<string, { hp: number; speed: number; dmg: numbe
   snapper: { hp: 9, speed: 34, dmg: 12 },
   imp: { hp: 16, speed: 44, dmg: 18 },
   crab: { hp: 7, speed: 30, dmg: 10 },
+  frostsnap: { hp: 12, speed: 36, dmg: 14 },
+  magma: { hp: 14, speed: 40, dmg: 16 },
+  shard: { hp: 20, speed: 46, dmg: 20 },
+  golem: { hp: 160, speed: 22, dmg: 22 },
 };
 
 /** Breadth-first path on the tile grid. Returns tile steps (excluding start) or null. */

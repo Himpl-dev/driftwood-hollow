@@ -15,8 +15,20 @@ import { SaveState, newState, saveGame, loadGame, absDay, hearts, PLAYER_LOOKS, 
 import { BIRTHDAY_LINES } from '../data/npcs';
 import * as SZ from './seasonal';
 import * as GD from './guide';
+import * as FP from './farmplus';
+import * as ST from './stories';
+import * as AD from './adventure';
+import * as AC from './access';
+import { LEGENDARY, QUALITY_MULT, QUALITY_NAME } from '../data/items';
+import { BOSS_FLOOR } from '../world/procgen';
+import { DOORS } from '../world/build';
+import type { Expr } from '../render/art';
 
-export interface Settings { music: number; sfx: number; text: number; hint: boolean; }
+export interface Settings {
+  music: number; sfx: number; text: number; hint: boolean;
+  vision?: string; textScale?: number; relaxed?: boolean;
+  keys?: Record<string, string>; pad?: Record<string, number>;
+}
 const SETTINGS_KEY = 'driftwood_hollow_settings';
 
 const ANIMAL_NAMES = ['Henrietta', 'Nugget', 'Puddle', 'Buttercup', 'Clover', 'Moolinda', 'Waffles', 'Pancake', 'Biscuit', 'Pickles', 'Dumpling', 'Fluffernutter', 'Sir Honksworth', 'Duchess', 'Turnip', 'Beans', 'Marshmallow', 'Gerald', 'Princess Mud', 'Sprout'];
@@ -43,19 +55,35 @@ export class Game {
   markerT = 0;
   tutEvent(id: string) { GD.tutEvent(this, id); }
   fireworksT = 0;
-  settings: Settings = { music: 0.8, sfx: 0.8, text: 60, hint: true };
+  settings: Settings = { music: 0.8, sfx: 0.8, text: 60, hint: true, vision: 'none', textScale: 1, relaxed: false, keys: {}, pad: {} };
+  critters: AD.Critter[] = [];
+  critterT = 0;
+  /** Scripted walk (tours): the player follows `path` tile by tile, then `done` runs. */
+  autoWalk: { path: { x: number; y: number }[]; done: () => void; t: number } | null = null;
+  modLog: string[] = [];
+  addGossip(key: string) { ST.addGossip(this, key); }
+  rideCart(o: Obj) { AD.rideCart(this, o); }
+  /** Show an emote bubble over a villager that matches their expression. */
+  emoteFor(id: string, expr: Expr) {
+    const n = this.npcs.find((x) => x.def.id === id); if (!n) return;
+    const map: Record<string, string> = { happy: 'happy', blush: 'heart', surprised: 'exclaim', sad: 'sweat', angry: 'anger' };
+    if (map[expr]) n.emote = { type: map[expr], t: 2.2 };
+  }
 
   constructor(cv: HTMLCanvasElement) {
     this.input = new Input(cv);
     this.ren = new Renderer(cv);
     this.ui = new UI(this);
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch {}
+    this.modLog = AC.applyMods();
+    AC.applyBindings(this); AC.applyVision(this); AC.setupTouch(this);
     this.input.onPadConnect = () => { if (this.playing) this.ui.toast('🎮 Controller connected! A interact · X use · B back · Y bag · LB/RB hotbar'); };
   }
 
   applySettings(save = true) {
     this.audio.setVolumes(this.settings.music, this.settings.sfx);
     this.ui.hint.classList.toggle('hidden', !this.settings.hint || !this.playing);
+    AC.applyBindings(this); AC.applyVision(this);
     if (save) try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch {}
   }
 
@@ -64,8 +92,8 @@ export class Game {
     const startAudio = () => { this.audio.start(); this.audio.setArea('title', false, false); window.removeEventListener('pointerdown', startAudio); window.removeEventListener('keydown', startAudio); };
     window.addEventListener('pointerdown', startAudio); window.addEventListener('keydown', startAudio);
     this.ui.showTitle(
-      (name, farm, look, fav) => { const s = newState(name, farm, look); if (fav) s.flags.fav = fav; this.fadeInto(s); },
-      () => { const s = loadGame(); if (s) this.fadeInto(s); },
+      (name, farm, look, fav, farmType, slot) => { const s = newState(name, farm, look, farmType, slot); if (fav) s.flags.fav = fav; this.fadeInto(s); },
+      (s) => { const save = s || loadGame(); if (save) this.fadeInto(save); },
     );
   }
 
@@ -77,10 +105,11 @@ export class Game {
   startGame(s: SaveState) {
     this.audio.start();
     this.s = migrate(s);
+    s.children.forEach((c, i) => ST.registerChild(c, i));
     this.world = new World(s);
     this.world.init();
     this.npcs = NPCS.map((d) => new Npc(d));
-    for (const n of this.npcs) { const sp = this.world.spot(this.scheduleTarget(n)); if (sp) n.place(sp.map, sp.x, sp.y); n.targetKey = this.scheduleTarget(n); }
+    for (const n of this.npcs) { const key = this.scheduleTarget(n); const sp = this.world.spot(key); if (sp) n.place(sp.map, sp.x, sp.y); else n.map = 'away'; n.targetKey = key; }
     this.enterMap(s.map, s.x, s.y, s.dir as any);
     this.playing = true;
     this.ui.setPlayVisible(true);
@@ -150,25 +179,25 @@ export class Game {
   has(id: string, n = 1) { return this.count(id) >= n; }
   held(): Stack | null { return this.s.inv[this.s.slot]; }
   buildLevel(what: string): number { return (this.s as any)[`${what}Lvl`]; }
-  sellPrice(id: string) { const it = ITEMS[id]; let p = it?.sell || 0; if (it?.cat === 'crop' && this.s.creatures.starfinch) p = Math.round(p * 1.25); return p; }
+  sellPrice(id: string, q = 0) { const it = ITEMS[id]; let p = it?.sell || 0; if (it?.cat === 'crop' && this.s.creatures.starfinch) p = p * 1.25; return Math.round(p * QUALITY_MULT[q || 0]); }
   toolPerk(tool: string, lvl: number) {
-    const m: Record<string, string> = { hoe: `Tills ${[1, 2, 3, 5][lvl]} tiles at once.`, can: `Holds ${40 + lvl * 20} water, waters ${[1, 2, 3, 5][lvl]} tiles.`, axe: `Chops faster.${lvl === 1 ? ' Can cut big stumps!' : ''}`, pick: `Breaks rocks faster.${lvl === 1 ? ' Can mine iron.' : lvl === 2 ? ' Can mine gold & gems.' : ''}`, rod: 'Bigger catch bar.', sword: `Deals ${2 + lvl * 3} damage.` };
+    const m: Record<string, string> = { hoe: `Tills ${[1, 2, 3, 5][lvl]} tiles at once.`, can: `Holds ${FP.canCapacity(lvl)} uses, waters ${[1, 2, 3, 5][lvl]} tiles per use.`, axe: `Chops faster.${lvl === 1 ? ' Can cut big stumps!' : ''}`, pick: `Breaks rocks faster.${lvl === 1 ? ' Can mine iron.' : lvl === 2 ? ' Can mine gold & gems.' : ''}`, rod: 'Bigger catch bar.', sword: `Deals ${2 + lvl * 3} damage.` };
     return m[tool] || '';
   }
 
-  addItem(id: string, n = 1, silent = false): boolean {
+  addItem(id: string, n = 1, silent = false, q = 0): boolean {
     const s = this.s; let left = n;
     const stackable = ITEMS[id]?.cat !== 'tool';
-    if (stackable) for (let i = 0; i < s.invSize && left > 0; i++) { const st = s.inv[i]; if (st && st.id === id && st.n < 999) { const k = Math.min(left, 999 - st.n); st.n += k; left -= k; } }
-    for (let i = 0; i < s.invSize && left > 0; i++) if (!s.inv[i]) { const k = stackable ? left : 1; s.inv[i] = { id, n: k }; left -= k; }
+    if (stackable) for (let i = 0; i < s.invSize && left > 0; i++) { const st = s.inv[i]; if (st && st.id === id && (st.q || 0) === q && st.n < 999) { const k = Math.min(left, 999 - st.n); st.n += k; left -= k; } }
+    for (let i = 0; i < s.invSize && left > 0; i++) if (!s.inv[i]) { const k = stackable ? left : 1; s.inv[i] = q ? { id, n: k, q } : { id, n: k }; left -= k; }
     if (left > 0) {
       const pt = this.ptile();
       for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) {
-        if (this.map.free(pt.x + dx, pt.y + dy) || (dx === 0 && dy === 0 && !this.map.objAt(pt.x, pt.y))) { this.map.add('forage', pt.x + dx, pt.y + dy, { solid: false, data: { item: id, count: left } }); break; }
+        if (this.map.free(pt.x + dx, pt.y + dy) || (dx === 0 && dy === 0 && !this.map.objAt(pt.x, pt.y))) { this.map.add('forage', pt.x + dx, pt.y + dy, { solid: false, data: { item: id, count: left, q } }); break; }
       }
       this.ui.toast('Backpack full! Dropped on the ground.');
     }
-    if (!silent && n > 0) this.ui.toast(`+${n} ${itemName(id)}`, id);
+    if (!silent && n > 0) this.ui.toast(`+${n} ${q ? QUALITY_NAME[q] + ' ' : ''}${itemName(id)}`, id);
     this.ui.renderHotbar();
     return left === 0;
   }
@@ -182,7 +211,7 @@ export class Game {
   }
   sortInventory() {
     const s = this.s; const rest: Stack[] = [];
-    for (let i = 12; i < s.invSize; i++) if (s.inv[i]) { const st = s.inv[i]!; const ex = rest.find((r) => r.id === st.id && ITEMS[st.id].cat !== 'tool'); if (ex) ex.n += st.n; else rest.push({ ...st }); s.inv[i] = null; }
+    for (let i = 12; i < s.invSize; i++) if (s.inv[i]) { const st = s.inv[i]!; const ex = rest.find((r) => r.id === st.id && (r.q || 0) === (st.q || 0) && ITEMS[st.id].cat !== 'tool'); if (ex) ex.n += st.n; else rest.push({ ...st }); s.inv[i] = null; }
     const order = ['tool', 'seed', 'craft', 'crop', 'forage', 'fish', 'animal', 'food', 'resource', 'artifact', 'furniture', 'special', 'junk'];
     rest.sort((a, b) => order.indexOf(ITEMS[a.id].cat) - order.indexOf(ITEMS[b.id].cat) || ITEMS[a.id].name.localeCompare(ITEMS[b.id].name));
     rest.forEach((st, k) => (s.inv[12 + k] = st));
@@ -195,13 +224,16 @@ export class Game {
   ptile() { return { x: Math.floor(this.player.x / TS), y: Math.floor((this.player.y - 2) / TS) }; }
   facing() { const p = this.ptile(); const [dx, dy] = DV[this.player.dir]; return { x: p.x + dx, y: p.y + dy }; }
   isNight() { return this.s.time >= 1200 || this.s.time < 360; }
-  energy(n: number) { this.s.energy = Math.max(-20, this.s.energy - n); if (this.s.energy <= 0 && !this.s.flags.toldTired) { this.s.flags.toldTired = true; this.ui.toast("You're exhausted! Eat something or get some sleep."); } }
+  energy(n: number) { if (this.settings.relaxed) return; this.s.energy = Math.max(-20, this.s.energy - n); if (this.s.energy <= 0 && !this.s.flags.toldTired) { this.s.flags.toldTired = true; this.ui.toast("You're exhausted! Eat something or get some sleep."); } }
 
   // ======================= MAPS =======================
   enterMap(id: string, tx: number, ty: number, dir: number = this.player.dir) {
     const prev = this.map?.id;
+    this.autoWalk = null;
     if (prev && /^(mine|dive):/.test(prev) && !/^(mine|dive):/.test(id)) this.world.dropDynamic();
-    if (prev === 'farm' || this.map?.farmable) this.s.farmMap = this.world.get('farm').serialize();
+    if (prev) this.world.saveAll();
+    // Moonlit Isle rises only after dusk on Midsummer: rebuild the sea if it should be there now
+    if (id === 'ocean' && this.s.season === 1 && this.s.day === 12 && this.s.time >= 1080 && !this.world.maps.get('ocean')?.meta.islands?.some((i: any) => i.seed === 9006)) this.world.invalidate('ocean');
     const m = this.world.get(id);
     if (tx < 0) { const e = m.spots.entry || { x: Math.floor(m.w / 2), y: Math.floor(m.h / 2) }; tx = e.x; ty = e.y; }
     this.map = m; this.s.map = id;
@@ -219,10 +251,20 @@ export class Game {
     this.pet = null;
     if (this.s.pet && (id === 'farm' || id === 'house')) this.pet = { x: p.x + 16, y: p.y, dir: 0, frame: 0, anim: 0, wait: 0, tx: 0, ty: 0 };
     if (m.kind === 'dive') this.ui.oxygen(1); else this.ui.oxygen(null);
-    if (m.kind === 'island' && !this.islandsToday.has(id)) { this.islandsToday.add(id); this.s.stats.islands++; this.ui.toast(`You discovered the ${m.name}!`); }
-    if (m.kind === 'mine') { this.s.mineDeepest = Math.max(this.s.mineDeepest, m.floor); }
+    if (m.kind === 'island' && !this.islandsToday.has(id)) {
+      this.islandsToday.add(id); this.s.stats.islands++; this.ui.toast(`You landed on ${m.name}!`);
+      if (this.s.stats.islands === 3) this.addGossip('islands');
+      if (m.meta.moonlit) this.ui.toast('The air shimmers with moonlight. This island only appears on Midsummer night!');
+    }
+    if (m.kind === 'mine') {
+      if (m.floor > this.s.mineDeepest && [15, 30, 45].includes(m.floor)) this.ui.toast({ 15: '❄️ The air turns icy. You have reached the Frozen Caves.', 30: '🔥 The rock glows red. Welcome to the Lava Caverns.', 45: '💎 Crystals light the walls. The Crystal Grottoes!' }[m.floor as 15]);
+      if (m.floor === BOSS_FLOOR && !this.s.flags.bossDefeated) this.ui.dialog('', 'The ground shakes. Something enormous rises from the crystal floor: THE STONE KING! (Use your sword!)');
+      this.s.mineDeepest = Math.max(this.s.mineDeepest, m.floor);
+    }
+    AD.spawnCritters(this);
     this.updateMusic(true);
     this.ui.updateHUD();
+    if (prev && prev !== id) ST.maybeEncounter(this);
   }
 
   warpTo(id: string, tx: number, ty: number, dir?: number, sfx = 'door') {
@@ -243,7 +285,7 @@ export class Game {
     const rain = m.outdoor && (this.s.weather === 'rain' || this.s.weather === 'storm');
     const f = SZ.festActive(this);
     const area = f && f.map === m.id ? f.theme || 'festival' : m.area;
-    if (force || Math.floor(this.time) % 2 === 0) this.audio.setArea(area, f && f.map === m.id ? false : night, rain);
+    if (force || Math.floor(this.time) % 2 === 0) this.audio.setArea(area, f && f.map === m.id ? false : night, rain, m.kind === 'normal' ? this.s.season : -1);
   }
 
   checkWarp() {
@@ -253,6 +295,10 @@ export class Game {
     p.tile = key;
     const w = this.map.warpAt(t.x, t.y);
     if (!w) return;
+    if (w.to === 'greenhouse' && !this.s.greenhouseLvl) {
+      this.ui.dialog('', "Grandpa Dunmore's old greenhouse. Half the glass is broken and a fern has taken over the potting bench. Bertram at Oakhart Builds could restore it.");
+      p.y += 6; p.tile = ''; return;
+    }
     if ((w.to === 'coop' && this.s.coopLvl === 0) || (w.to === 'barn' && this.s.barnLvl === 0)) {
       this.ui.dialog('', `The ${w.to} is falling apart. Something inside is either a raccoon or a very confident draught. Bertram at Oakhart Builds (on the mountain) could repair it.`);
       p.y += 6; p.tile = ''; return;
@@ -287,6 +333,10 @@ export class Game {
       this.input.endFrame(); return;
     }
     this.updateClock(dt);
+    for (const n of this.npcs) if (n.emote) { n.emote.t -= dt; if (n.emote.t <= 0) n.emote = null; }
+    AD.updateCritters(this, dt);
+    this.critterT -= dt; if (this.critterT <= 0) { this.critterT = 20; if (!this.critters.length) AD.spawnCritters(this); }
+    if (this.autoWalk) { this.stepAutoWalk(dt); for (const n of this.npcs) this.updateNpc(n, dt); this.input.endFrame(); return; }
     this.hotkeys();
     const p = this.player;
     p.toolT = Math.max(0, p.toolT - dt);
@@ -317,10 +367,29 @@ export class Game {
     this.input.endFrame();
   }
 
+  /** Walk the player to a tile along a path (used by the Mayor's tour). Falls back to a teleport if no path exists. */
+  walkTo(tx: number, ty: number, done: () => void) {
+    const pt = this.ptile();
+    const path = findPath(this.map, pt.x, pt.y, tx, ty, 9000);
+    if (!path || path.length > 80) { this.player.x = tx * TS + 8; this.player.y = ty * TS + 14; done(); return; }
+    this.autoWalk = { path, done, t: 0 };
+  }
+  stepAutoWalk(dt: number) {
+    const w = this.autoWalk!, p = this.player;
+    w.t += dt;
+    if (w.t > 20 && w.path.length) { const last = w.path[w.path.length - 1]; p.x = last.x * TS + 8; p.y = last.y * TS + 14; w.path = []; }
+    if (!w.path.length) { this.autoWalk = null; p.frame = 0; w.done(); return; }
+    const nx = w.path[0].x * TS + 8, ny = w.path[0].y * TS + 14;
+    const dx = nx - p.x, dy = ny - p.y, d = Math.hypot(dx, dy), sp = 70 * dt;
+    if (d <= sp) { p.x = nx; p.y = ny; w.path.shift(); }
+    else { p.x += (dx / d) * sp; p.y += (dy / d) * sp; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0; }
+    p.anim += dt * 8; p.frame = Math.floor(p.anim) % 4;
+  }
+
   isRepeatable() {
     const h = this.held(); if (!h) return false;
     const it = ITEMS[h.id];
-    return (it.cat === 'tool' && !['rod', 'pail', 'shears'].includes(it.tool!)) || it.cat === 'seed';
+    return (it.cat === 'tool' && !['rod', 'pail', 'shears', 'net'].includes(it.tool!)) || it.cat === 'seed';
   }
 
   hotkeys() {
@@ -344,6 +413,8 @@ export class Game {
       this.minuteAcc -= 1;
       s.time += 1;
       this.onMinute();
+      // relaxed mode: the clock waits at 1:50am instead of making you faint
+      if (this.settings.relaxed && s.time >= 1550) { s.time = 1550; if (!s.flags.toldRelaxed) { s.flags.toldRelaxed = true; this.ui.toast('Relaxed mode: the night waits for you. Head to bed whenever you like.'); } return; }
       if (s.time >= 1560) { this.passOut(); return; }
     }
   }
@@ -410,6 +481,7 @@ export class Game {
     const p = this.player, m = this.map;
     const { mx, my } = this.inputVec();
     p.vx += mx * 110 * dt; p.vy += my * 110 * dt;
+    AD.seaWind(this, dt);
     p.vx *= Math.pow(0.35, dt); p.vy *= Math.pow(0.35, dt);
     const sp = Math.hypot(p.vx, p.vy); if (sp > 95) { p.vx *= 95 / sp; p.vy *= 95 / sp; }
     if (sp > 4) { const target = Math.atan2(p.vy, p.vx); let d = target - p.boatAng; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; p.boatAng += d * Math.min(1, dt * 4); }
@@ -460,6 +532,7 @@ export class Game {
     if (this.map.kind === 'ocean' || this.map.kind === 'dive') return;
     if (it.cat === 'tool') return this.useTool(it.tool!);
     if (it.cat === 'seed') return this.plant(h.id);
+    if (it.place && FP.placeFarmThing(this, h.id)) return;
     if (it.place) return this.placeCraft(h.id);
     if (h.id === 'compost') return this.applyCompost();
     if (h.id === 'present') return SZ.openPresent(this);
@@ -525,21 +598,31 @@ export class Game {
         return;
       }
       case 'can': {
-        const cap = 40 + lvl * 20;
+        // The can holds a limited number of uses and only refills at fresh water (ponds, rivers, lakes).
+        const cap = FP.canCapacity(lvl);
         if (s.flags.water === undefined) s.flags.water = cap;
-        if (FISHABLE.has(m.get(t.x, t.y))) { this.startTool('can', 0); s.flags.water = cap; this.audio.sfx('water'); this.floater(this.player.x, this.player.y - 30, 'Refilled!', '#8ad0ff'); return; }
-        if (s.flags.water <= 0) { this.ui.toast('Your watering can is empty. Refill it at any water.'); return; }
+        if (FISHABLE.has(m.get(t.x, t.y))) {
+          if (!FP.isFreshWater(m, t.x, t.y)) { this.ui.toast("That's salt water. Your crops would hate it. Find a pond or river."); return; }
+          this.startTool('can', 0); s.flags.water = cap; this.audio.sfx('water'); this.floater(this.player.x, this.player.y - 30, `Refilled! (${cap}/${cap})`, '#8ad0ff'); this.ui.renderHotbar(); return;
+        }
+        if (s.flags.water <= 0) { this.audio.sfx('wrong'); this.ui.toast('Your watering can is empty! Refill it at a pond or river.'); return; }
         this.startTool('can'); this.audio.sfx('water');
+        s.flags.water--;
         for (const tt of this.lineTiles([1, 2, 3, 5][lvl])) {
-          if (s.flags.water <= 0) break;
-          if (m.get(tt.x, tt.y) === T.Tilled) { m.watered.add(m.i(tt.x, tt.y)); s.flags.water--; this.tutEvent('water'); }
+          if (m.get(tt.x, tt.y) === T.Tilled) { m.watered.add(m.i(tt.x, tt.y)); this.tutEvent('water'); }
           for (let k = 0; k < 4; k++) this.particles.push({ x: tt.x * TS + 4 + Math.random() * 8, y: tt.y * TS + 2, vx: 0, vy: 20, life: 0.4, max: 0.4, col: '#8ad0ff', size: 1, grav: 80 });
         }
+        if (s.flags.water === 3) this.ui.toast('Your watering can is nearly empty.');
+        if (s.flags.water === 0) this.floater(this.player.x, this.player.y - 30, 'Empty!', '#ff9a8a');
+        this.ui.renderHotbar();
         return;
       }
+      case 'net': this.startTool('net', 1); this.audio.sfx('swing'); AD.netSwing(this); return;
       case 'axe': {
         this.startTool('axe');
         if (!o) { this.audio.sfx('swing'); return; }
+        if (FP.hitBigThing(this, o, 'axe', lvl)) return;
+        if (o.kind === 'fruittree') { this.audio.sfx('hit'); this.ui.toast("You can't bring yourself to chop down a fruit tree."); return; }
         if (o.kind === 'tree') {
           this.audio.sfx('chop'); this.tutEvent('chop'); o.hp! -= 1 + lvl; o.data.shake = 2; setTimeout(() => o.data && (o.data.shake = 0), 200);
           this.spawnParticles(o.x * TS + 8, o.y * TS - 6, o.data.t === 'palm' ? '#5ac050' : '#4fa84a', 5);
@@ -561,6 +644,12 @@ export class Game {
       }
       case 'pick': {
         this.startTool('pick');
+        if (o && FP.hitBigThing(this, o, 'pick', lvl)) return;
+        if (o && ['machine', 'beehive', 'storage', 'sprinkler', 'qsprinkler', 'scarecrow', 'gardenlamp'].includes(o.kind)) {
+          if (o.kind === 'storage' && o.data.items.some((x: any) => x)) { this.ui.toast('Empty the chest before picking it up.'); return; }
+          if (o.kind === 'machine' && o.data.input) { this.ui.toast("It's busy working. Wait until it's done."); return; }
+          m.remove(o); this.addItem(o.data.item || (o.kind === 'qsprinkler' ? 'quality_sprinkler' : o.kind === 'gardenlamp' ? 'garden_lamp' : o.kind), 1); this.audio.sfx('pickup'); return;
+        }
         if (o?.kind === 'rock' || o?.kind === 'boulder') {
           const ore = o.data?.ore;
           const need = o.kind === 'boulder' ? 1 : ore === 'iron' ? 1 : ore === 'gold' || ore === 'gem' ? 2 : 0;
@@ -632,7 +721,8 @@ export class Game {
       if (ore === 'coal') drops.push(['coal', 1]);
       if (ore === 'gem') {
         const f = m.floor; const r = Math.random();
-        drops.push([f >= 25 && r < 0.15 ? 'emerald' : (f >= 12 || m.kind === 'island') && r < 0.45 ? 'fire_quartz' : r < 0.7 ? 'amethyst' : 'quartz', 1]);
+        const theme = m.meta.theme;
+        drops.push([theme === 'crystal' && r < 0.04 ? 'prismatic_shard' : f >= 25 && r < 0.15 ? 'emerald' : (f >= 12 || m.kind === 'island' || theme === 'lava') && r < 0.45 ? 'fire_quartz' : r < 0.7 ? 'amethyst' : 'quartz', 1]);
       }
       if (Math.random() < 0.04) drops.push(['clay', 1]);
       const art = m.kind === 'mine' ? SZ.rollArtifact('mine', m.floor) : null;
@@ -668,7 +758,7 @@ export class Game {
     const m = this.map, t = this.target!, s = this.s;
     if (m.get(t.x, t.y) !== T.Tilled || m.objAt(t.x, t.y)) { if (!m.farmable) this.ui.toast('Plant seeds in tilled soil on your farm.'); return; }
     const cd = CROPS[ITEMS[id].crop!];
-    if (!cd.seasons.includes(s.season) && !s.creatures.emberbeetle) { this.ui.toast(`${cd.name} won't grow in ${SEASONS[s.season]}.`); return; }
+    if (!cd.seasons.includes(s.season) && !s.creatures.emberbeetle && !m.meta.greenhouse) { this.ui.toast(`${cd.name} won't grow in ${SEASONS[s.season]}. (It would in a greenhouse!)`); return; }
     this.removeItem(id, 1);
     m.add('crop', t.x, t.y, { solid: false, data: { crop: cd.id, grown: 0 } });
     this.tutEvent('plant');
@@ -694,12 +784,15 @@ export class Game {
       return false;
     }
     let n = 1;
+    const gh = !!this.map.meta.greenhouse;
+    const thriving = !gh && cd.best === s.season;
     if (s.creatures.sprite && Math.random() < 0.2) { n = 2; this.floater(o.x * TS + 8, o.y * TS - 16, 'Double!', '#9affe0'); }
-    if (cd.best === s.season && Math.random() < 0.3) { n++; this.floater(o.x * TS + 8, o.y * TS - 22, 'Thriving harvest!', '#b8ff8a'); }
+    if (thriving && Math.random() < 0.3) { n++; this.floater(o.x * TS + 8, o.y * TS - 22, 'Thriving harvest!', '#b8ff8a'); }
     if (o.data.fert && Math.random() < 0.25) n++;
     if (cd.id === 'blueberry' || cd.id === 'cranberry') n += 1;
-    this.addItem(cd.id, n, true);
-    this.floater(o.x * TS + 8, o.y * TS - 6, `+${n} ${cd.name}`, '#ffffff');
+    const q = FP.rollQuality(o, thriving);
+    this.addItem(cd.id, n, true, q);
+    this.floater(o.x * TS + 8, o.y * TS - 6, `+${n} ${q ? QUALITY_NAME[q] + ' ' : ''}${cd.name}`, q === 3 ? '#e0a0ff' : q === 2 ? '#ffe060' : q === 1 ? '#e0e8f0' : '#ffffff');
     this.audio.sfx('harvest'); this.spawnParticles(o.x * TS + 8, o.y * TS + 4, cd.color, 6);
     if (cd.regrow) { o.data.grown = cd.days - cd.regrow; }
     else this.map.remove(o);
@@ -708,7 +801,7 @@ export class Game {
 
   placeCraft(id: string) {
     const m = this.map, t = this.target!; const kind = ITEMS[id].place!;
-    if (m.id !== 'farm') { this.ui.toast(`Place the ${ITEMS[id].name.toLowerCase()} on your farm.`); return; }
+    if (m.id !== 'farm' && !(m.id === 'greenhouse' && kind !== 'scarecrow')) { this.ui.toast(`Place the ${ITEMS[id].name.toLowerCase()} on your farm.`); return; }
     if (!m.free(t.x, t.y) || m.warpAt(t.x, t.y)) { this.ui.toast("Can't place that there."); return; }
     m.add(kind, t.x, t.y, { solid: true, data: { item: id } });
     this.removeItem(id, 1); this.audio.sfx('hoe');
@@ -762,6 +855,7 @@ export class Game {
     if (this.pet && Math.hypot(this.pet.x - (t.x * TS + 8), this.pet.y - 6 - (t.y * TS + 8)) < 16) return this.petPet();
     const cr = this.creatures.find((c) => Math.hypot(c.x - (t.x * TS + 8), c.y - 6 - (t.y * TS + 8)) < 16);
     if (cr) return this.talkCreature(cr);
+    if (AD.owlPresent(this)) { const ow = m.spots.owl; if (ow && Math.abs(ow.x - t.x) <= 1 && Math.abs(ow.y - t.y) <= 1) return AD.owlRiddle(this); }
     const o = m.objAt(t.x, t.y) || m.objAt(f.x, f.y) || (() => { const pt = this.ptile(); const ob = m.objAt(pt.x, pt.y); return ob && !ob.solid ? ob : null; })();
     if (!o) {
       if (FISHABLE.has(m.get(t.x, t.y)) && m.kind !== 'ocean') this.ui.toast(this.has('rod') ? 'Select your fishing rod and press Space to cast.' : 'The water looks fishy. If only you had a rod...');
@@ -773,17 +867,19 @@ export class Game {
   interactObj(o: Obj) {
     const s = this.s, m = this.map, d = o.data || {};
     const say = (t: string | string[]) => this.ui.dialog('', t);
+    if (FP.interactFarmObject(this, o)) return;
     switch (o.kind) {
       case 'sign': return say(d.text);
+      case 'lightlamp': return say(s.flags.lampLit ? 'The great lamp burns bright, its beam sweeping the dark sea.' : 'The great lighthouse lamp, flickering weakly. It needs better fuel.');
       case 'bed': return this.ui.dialog('', 'Go to bed for the night? (Your game will be saved.)', { choices: [{ label: 'Sleep', fn: () => { this.tutEvent('sleep'); this.newDay(false); } }, { label: 'Not yet' }] });
       case 'bin': {
         const h = this.held();
         if (h && ITEMS[h.id].sell > 0 && ITEMS[h.id].cat !== 'tool') {
-          const ex = s.bin.find((b) => b.id === h.id); if (ex) ex.n += h.n; else s.bin.push({ ...h });
-          this.ui.toast(`Shipped ${h.n} ${itemName(h.id)} (${this.sellPrice(h.id) * h.n}g)`, h.id);
+          const ex = s.bin.find((b) => b.id === h.id && (b.q || 0) === (h.q || 0)); if (ex) ex.n += h.n; else s.bin.push({ ...h });
+          this.ui.toast(`Shipped ${h.n} ${h.q ? QUALITY_NAME[h.q] + ' ' : ''}${itemName(h.id)} (${this.sellPrice(h.id, h.q) * h.n}g)`, h.id);
           s.inv[s.slot] = null; this.ui.renderHotbar(); this.audio.sfx('coin'); this.tutEvent('ship'); return;
         }
-        const tot = s.bin.reduce((a, b) => a + this.sellPrice(b.id) * b.n, 0);
+        const tot = s.bin.reduce((a, b) => a + this.sellPrice(b.id, b.q) * b.n, 0);
         return say(`The shipping bin. ${s.bin.length ? `Inside: ${s.bin.map((b) => `${b.n} ${itemName(b.id)}`).join(', ')}, worth ${tot}g.` : "It's empty."} Hold an item and interact to ship it. Everything sells overnight.`);
       }
       case 'mailbox': return this.readMail();
@@ -877,10 +973,13 @@ export class Game {
     }
     if (d.decor) { this.ui.toast('These mushrooms are part of the ring. Best leave them.'); return; }
     m.remove(o);
-    this.addItem(d.item, d.count || 1, !!d.fest);
+    // animal produce quality follows how happy the animal is
+    let q = d.q || 0;
+    if (d.animal) { const a = this.s.animals.find((x) => x.id === d.animal); if (a) { a.produce = null; q = a.heart > 800 ? 2 : a.heart > 500 ? 1 : 0; } }
+    this.addItem(d.item, d.count || 1, !!d.fest, q);
     this.audio.sfx('pickup');
+    if (d.item === 'pearl' || d.item === 'moon_pearl') this.addGossip('pearl');
     if (d.fest && this.mini?.kind === 'egg') { this.mini.count++; this.floater(o.x * TS + 8, o.y * TS, `${this.mini.count}!`, '#ff9ad0'); }
-    if (d.animal) { const a = this.s.animals.find((x) => x.id === d.animal); if (a) a.produce = null; }
   }
 
   openChest(o: Obj) {
@@ -935,7 +1034,14 @@ export class Game {
         if (e.tool === 'sword') ITEMS.sword.name = 'Sword';
         this.audio.sfx('solve');
         this.ui.toast(`Your ${this.itemLabel(e.tool)} is ready!`, e.tool);
-        if (e.tool === 'can') s.flags.water = 40 + (lvl + 1) * 20;
+        if (e.tool === 'can') s.flags.water = FP.canCapacity(lvl + 1);
+        return;
+      }
+      case 'make': {
+        if (s.gold < e.gold || !e.mats.every(([id, n]) => this.count(id) >= n)) return;
+        s.gold -= e.gold; for (const [id, n] of e.mats) this.removeItem(id, n);
+        this.addItem(e.id, 1); this.audio.sfx('craft');
+        this.ui.toast(`Bertram: "One ${itemName(e.id)}, built to last. Pop it somewhere sunny on your farm."`);
         return;
       }
       case 'build': {
@@ -957,15 +1063,23 @@ export class Game {
       }
       case 'pet': {
         if (s.pet || s.gold < 500) return;
-        const name = (prompt(`What will you name your ${e.type}?`, e.type === 'cat' ? 'Mittens' : 'Biscuit') || (e.type === 'cat' ? 'Mittens' : 'Biscuit')).slice(0, 14);
-        s.gold -= 500; s.pet = { type: e.type, name, heart: 0, pet: false };
-        this.ui.toast(`${name} will be waiting at your farm!`); this.audio.sfx('heart'); return;
+        s.gold -= 500;
+        this.ui.prompt(`What will you name your ${e.type}?`, e.type === 'cat' ? 'Mittens' : 'Biscuit', (v) => {
+          const name = (v || (e.type === 'cat' ? 'Mittens' : 'Biscuit')).slice(0, 14);
+          s.pet = { type: e.type, name, heart: 0, pet: false };
+          this.ui.toast(`${name} will be waiting at your farm!`); this.audio.sfx('heart');
+        });
+        return;
       }
       case 'unique': {
         if (s.gold < e.price) return;
         if (e.id === 'boat' && !s.boat) { s.boat = true; this.ui.toast('Your sailboat is moored at the end of the beach dock!'); }
         else if (e.id === 'divegear' && !s.diveGear) { s.diveGear = true; this.ui.toast('Diving gear acquired! Look for bubbles in the water.'); }
         else if (e.id === 'backpack' && s.invSize < 36) { s.invSize = 36; this.ui.toast('Backpack upgraded to 36 slots!'); }
+        else if (e.id === 'beekit' && !s.flags.beekeeping && hearts(s.rel.farley.pts) >= 3) {
+          s.flags.beekeeping = true;
+          this.ui.dialog('Farley', ["Beekeeping, eh? Good choice. Bees are like cows, only smaller, angrier and more productive.", "Here's the kit: smoker, veil, a starter colony and my old notes. Take some wood up to Bertram and he'll build you proper Bee Houses. Plant flowers nearby for the best honey."], { portrait: '_' });
+        }
         else return;
         s.gold -= e.price; this.audio.sfx('solve'); return;
       }
@@ -973,7 +1087,7 @@ export class Game {
   }
   sellSlot(i: number, n: number) {
     const st = this.s.inv[i]; if (!st) return;
-    n = Math.min(n, st.n); const g = this.sellPrice(st.id) * n;
+    n = Math.min(n, st.n); const g = this.sellPrice(st.id, st.q) * n;
     st.n -= n; if (st.n <= 0) this.s.inv[i] = null;
     this.s.gold += g; this.s.stats.earned += g; this.audio.sfx('coin');
   }
@@ -981,9 +1095,15 @@ export class Game {
   // ======================= NPCS =======================
   scheduleTarget(n: Npc): string {
     const s = this.s; const r = s.rel[n.def.id];
+    if (n.def.id.startsWith('child_')) { const idx = s.children.findIndex((c) => c.id === n.def.id); return ST.childSchedule(this, s.children[idx], idx); }
     if (n.def.id === 'bramble' && s.flags.intro) return 'station:arrive';
     const fest = SZ.festScheduleTarget(this, n);
     if (fest) return fest;
+    if (!r) return n.def.schedule[0].at;
+    if (n.def.days && !n.def.days.includes((s.day - 1) % 7)) return 'away';
+    // the Barnacle Brothers' reunion gig on the beach
+    const band = s.stories.band;
+    if (band && band.step === 3 && absDay(s) - band.day >= 1 && s.time >= 1080) { if (n.def.id === 'desmond') return 'beach:band'; if (n.def.id === 'silas') return 'beach:band2'; }
     if (r.married) { if (s.time < 540 || s.time >= 1080) return 'house:spouse'; }
     let at = n.def.schedule[0].at;
     for (const e of n.def.schedule) if (s.time >= e.t) at = e.at;
@@ -992,10 +1112,11 @@ export class Game {
   }
 
   updateNpc(n: Npc, dt: number) {
-    if (n.freeze > 0) { n.freeze -= dt; n.moving = false; return; }
-    const key = this.scheduleTarget(n);
+    if (n.freeze > 0 && !n.path.length) { n.freeze -= dt; n.moving = false; return; }
+    const key = n.freeze > 0 ? n.targetKey : this.scheduleTarget(n);
     if (key !== n.targetKey) {
       n.targetKey = key;
+      if (key === 'away') { n.map = 'away'; n.path = []; return; }
       const sp = this.world.spot(key);
       if (sp) {
         if (sp.map !== n.map || n.map !== this.map.id) n.place(sp.map, sp.x, sp.y);
@@ -1013,6 +1134,7 @@ export class Game {
       n.moving = false; n.frame = 0;
       if (n.map === this.map.id) {
         const d = Math.hypot(n.x - this.player.x, n.y - this.player.y);
+        if (!n.emote && /:(in|in2|in3|home|home2|home3|back|back2|back3|child0|child1)$/.test(n.targetKey) && this.s.time >= 1320) n.emote = { type: 'zzz', t: 3 };
         if (d < 40) { const dx = this.player.x - n.x, dy = this.player.y - n.y; n.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0; }
         else if (/counter/.test(n.targetKey)) n.dir = 0;
       }
@@ -1020,7 +1142,7 @@ export class Game {
   }
 
   addPts(id: string, n: number) {
-    const r = this.s.rel[id];
+    const r = this.s.rel[id]; if (!r || !NPC_BY_ID[id]) return;
     const cap = NPC_BY_ID[id].romance && !r.dating && !r.married ? 2249 : 2500;
     const before = hearts(r.pts);
     if (n > 0 && SZ.todayFest(this)?.id === 'newyear') n = Math.round(n * 1.5);
@@ -1038,6 +1160,22 @@ export class Game {
     let after: (() => void) | null = null;
     const fest = SZ.festActive(this);
     if (r.met && fest && n.map === fest.map && SZ.festivalTalk(this, n, fest)) return;
+    if (r.met && ST.storyTalk(this, n)) { if (!r.talked) { r.talked = true; this.addPts(def.id, 20); } return; }
+    if (def.id === 'mortimer' && r.met && AD.identifyRelic(this)) return;
+    // spouse asks about starting a family; babies get named
+    if (r.married && s.flags.askChild) {
+      s.flags.askChild = false;
+      return this.ui.dialog(def.name, ["[blush] {player}... I've been thinking. Our home feels so full of love. Have you ever thought about... a little one? We could adopt, or... well. A child, here, on the farm?"], { portrait: '_', choices: [
+        { label: 'Yes! Let\'s grow our family.', fn: () => { s.flags.babyDue = absDay(s) + 14; this.ui.dialog(def.name, "[happy] Really?! Oh, {player}! In two weeks, our family grows. I'll start knitting tiny socks. Ellis will want the odd ones."); this.addPts(def.id, 200); } },
+        { label: 'Not yet. Maybe someday.', fn: () => this.ui.dialog(def.name, "That's alright. There's no hurry. I'm happy with just us.") },
+      ] });
+    }
+    if (def.id.startsWith('child_')) {
+      const c = s.children.find((x) => x.id === def.id);
+      const lines = c?.stage === 'toddler' ? ['*giggles and grabs your nose*', 'Ba! Ba-ba! *points at a beetle*', '*does a wobbly little dance*'] : def.lines[0];
+      if (!r.talked) { r.talked = true; this.addPts(def.id, 20); }
+      return this.ui.dialog(def.name, lines[Math.floor(Math.random() * lines.length)], { portrait: '_', hearts: hearts(r.pts), sub: 'Your child' });
+    }
     if (r.met && SZ.isBirthday(this, def.id) && !r.talked) pages.push(`It's my birthday today! ${r.giftToday ? 'And you already gave me a present!' : 'Not that I\'m hinting. I am hinting.'}`);
     if (!r.met) {
       r.met = true; pages.push(def.intro);
@@ -1049,7 +1187,9 @@ export class Game {
       if (evKey !== undefined) {
         r.events.push(evKey); pages.push(def.events![evKey]);
         const reward = SZ.EVENT_REWARDS[`${def.id}:${evKey}`];
-        if (reward) after = () => reward(this);
+        // heart events get the villager's own little theme tune and a heart bubble
+        this.audio.villagerTheme(def.id); n.emote = { type: 'heart', t: 4 };
+        after = () => { this.audio.clearOverride(); this.updateMusic(true); reward?.(this); };
         if (def.id === 'bramble' && evKey === 3) s.flags.underpantsQuest = true;
         if (def.id === 'ellis' && evKey === 4) s.flags.hint_mossling = true;
         if (def.id === 'goldie' && evKey === 4) s.flags.grottoHint = s.flags.grottoHint;
@@ -1071,8 +1211,11 @@ export class Game {
       } else if (def.id === 'ellis' && !s.flags.grottoHint && r.pts >= 300) {
         s.flags.grottoHint = true;
         pages.push("I was painting the waterfall in the forest and noticed the rock to its right looks... painted. Like a stage set. I didn't investigate. I'm an artist, not an investigator.");
+      } else if (!r.talked && ST.gossipLine(this, def.id)) {
+        pages.push(s.flags._lastGossip);
       } else {
         let pool = def.lines[Math.min(3, Math.floor(hh / 3))];
+        if (!pool.length) pool = def.lines[0];
         if ((s.weather === 'rain' || s.weather === 'storm') && def.rain) pool = pool.concat(def.rain);
         if (r.married && def.spouse) pool = def.spouse;
         else if (r.dating && def.dating) pool = pool.concat(def.dating);
@@ -1124,10 +1267,12 @@ export class Game {
     else if (def.hates.includes(id) || (GIFT_UNIVERSAL_HATE.includes(id) && !def.loves.includes(id) && !def.likes.includes(id))) tier = 'hate';
     else if (def.likes.includes(id)) tier = 'like';
     if (id === 'chocolates' && def.romance && tier !== 'hate') tier = 'love';
+    const gq = this.held()?.id === id ? this.held()?.q || 0 : 0;
     this.removeItem(id, 1); r.giftToday = true; if (!ctx.noLimit) r.gifts++;
     if (tier === 'love' || tier === 'like') s.flags[`gk_${def.id}_${id}`] = true;
     const base = { love: 80, like: 45, meh: 20, hate: -40 }[tier];
-    this.addPts(def.id, base > 0 ? base * ctx.mult : base);
+    this.addPts(def.id, base > 0 ? (base + gq * 12) * ctx.mult : base);
+    n.emote = { type: tier === 'love' ? 'heart' : tier === 'like' ? 'happy' : tier === 'hate' ? 'anger' : 'note', t: 2.5 };
     this.audio.sfx(tier === 'hate' ? 'wrong' : 'heart');
     if (tier === 'love' || ctx.birthday) this.spawnParticles(n.x, n.y - 20, '#ff6a8a', 12, 50);
     const extra = SZ.todayFest(this)?.id === 'valentine' && base > 0 ? (def.romance ? " Happy Valentine's Day, {player}." : " Happy Valentine's!") : '';
@@ -1309,6 +1454,19 @@ export class Game {
     const s = this.s; const q = s.quest;
     const notes = ['LOST: One goose. If found, DO NOT return. — Mayor', 'Painting lessons! Learn to paint the fountain. — Ellis', 'Has anyone seen my other sock? — Ellis', 'BAKE-OFF next season! Bring your best pie. (Not the mystery pie.) — Clem'];
     const note = notes[s.day % notes.length];
+    // Help Wanted 2.0: multi-step jobs with their own little stories
+    const chain = ST.boardChain(this);
+    if (chain && !this.ui.dialogOpen()) {
+      const giver = NPC_BY_ID[chain.steps[0].who].name;
+      return this.ui.dialog('Notice Board', `📋 BIG JOB: "${chain.title}"\nPosted by ${giver}. ${chain.steps.length} steps. Reward: ${chain.rewardText}.`, { choices: [
+        { label: 'Take the job', fn: () => ST.startChain(this, chain) },
+        { label: q && !q.done ? 'See the small request instead' : 'Not now', fn: () => { if (q && !q.done) this.boardSmall(note); } },
+      ] });
+    }
+    this.boardSmall(note);
+  }
+  boardSmall(note: string) {
+    const s = this.s; const q = s.quest;
     if (!q || q.done) return this.ui.dialog('Notice Board', `No help wanted today.\n\nA pinned note: "${note}"`);
     const who = NPC_BY_ID[q.npc].name;
     const txt = `HELP WANTED: ${who} needs ${q.qty} ${itemName(q.item)}. Reward: ${q.reward}g + friendship.\n\nAnother note: "${note}"`;
@@ -1401,8 +1559,9 @@ export class Game {
   // ======================= ENEMIES =======================
   updateEnemies(dt: number) {
     const p = this.player; const m = this.map;
-    for (const e of this.enemies) {
+    for (const e of [...this.enemies]) {
       e.hurt = Math.max(0, e.hurt - dt);
+      if (e.type === 'golem') AD.bossThink(this, e, dt);
       let vx = 0, vy = 0;
       const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
       if (d < 110) { vx = (dx / d) * e.speed; vy = (dy / d) * e.speed; }
@@ -1411,8 +1570,9 @@ export class Game {
       const nx = e.x + vx * dt, ny = e.y + vy * dt;
       const ok = (x: number, y: number) => !m.solidAt(Math.floor(x / TS), Math.floor((y - 3) / TS));
       if (ok(nx, e.y)) e.x = nx; if (ok(e.x, ny)) e.y = ny;
-      if (d < 11 && p.invuln <= 0 && e.hurt <= 0) {
+      if (d < (e.type === 'golem' ? 22 : 11) && p.invuln <= 0 && e.hurt <= 0) {
         this.s.hp -= e.dmg; p.invuln = 1; this.shake = 0.4; this.audio.sfx('hurt');
+        if (this.settings.relaxed) this.s.hp = Math.max(1, this.s.hp);
         this.floater(p.x, p.y - 30, `-${e.dmg}`, '#ff6a6a');
         const kx = (p.x - e.x) / (d || 1), ky = (p.y - e.y) / (d || 1);
         for (let k = 0; k < 6; k++) { const tx = p.x + kx * 3, ty = p.y + ky * 3; if (!this.collides(tx, ty)) { p.x = tx; p.y = ty; } }
@@ -1424,12 +1584,14 @@ export class Game {
   killEnemy(e: Enemy) {
     this.enemies.splice(this.enemies.indexOf(e), 1);
     this.spawnParticles(e.x, e.y - 6, '#c0b0c0', 12, 60); this.audio.sfx('break');
+    if (e.type === 'golem') return AD.bossDefeated(this, e);
     const r = Math.random();
-    const drop = e.type === 'puff' ? (r < 0.3 ? 'coal' : r < 0.5 ? 'stone' : null) : e.type === 'snapper' ? (r < 0.4 ? 'iron' : r < 0.6 ? 'copper' : null) : e.type === 'imp' ? (r < 0.3 ? 'gold' : r < 0.38 ? 'fire_quartz' : r < 0.6 ? 'coal' : null) : (r < 0.4 ? 'clam' : r < 0.55 ? 'coral' : null);
+    const drop = e.type === 'puff' ? (r < 0.3 ? 'coal' : r < 0.5 ? 'stone' : null) : e.type === 'snapper' || e.type === 'frostsnap' ? (r < 0.4 ? 'iron' : r < 0.6 ? 'copper' : null) : e.type === 'imp' || e.type === 'magma' ? (r < 0.3 ? 'gold' : r < 0.38 ? 'fire_quartz' : r < 0.6 ? 'coal' : null) : e.type === 'shard' ? (r < 0.3 ? 'amethyst' : r < 0.4 ? 'emerald' : r < 0.42 ? 'prismatic_shard' : null) : (r < 0.4 ? 'clam' : r < 0.55 ? 'coral' : null);
     if (drop) this.addItem(drop);
   }
   faint() {
     const s = this.s;
+    this.addGossip('fainted');
     const lost = Math.min(1000, Math.floor(s.gold * 0.1));
     s.gold -= lost; s.hp = Math.floor(s.maxHp / 2); s.energy = Math.min(s.energy, s.maxEnergy / 2);
     s.time = Math.min(1500, s.time + 120);
@@ -1452,13 +1614,24 @@ export class Game {
     this.energy(3); this.audio.sfx('cast'); this.startTool('rod', 0);
     const where = m.meta.fishWhere || (m.id === 'farm' ? 'pond' : m.id === 'town' ? 'river' : 'lake');
     const night = s.time;
-    const pool = FISH.filter((f) => f.where.includes(where) && f.seasons.includes(s.season) && night >= f.from && night <= f.to && (!f.rain || s.weather === 'rain' || s.weather === 'storm' || Math.random() < 0.3) && (s.tools.rod || 0) >= (f.minRod || 0));
+    // legendary fish appear only on their festival day, and only once
+    const todayFest = SZ.todayFest(this)?.id;
+    const pool = FISH.filter((f) => {
+      if (LEGENDARY[f.id]) return LEGENDARY[f.id] === todayFest && !s.flags['legend_' + f.id] && f.where.includes(where) && night >= f.from && night <= f.to;
+      return f.where.includes(where) && f.seasons.includes(s.season) && night >= f.from && night <= f.to && (!f.rain || s.weather === 'rain' || s.weather === 'storm' || Math.random() < 0.3) && (s.tools.rod || 0) >= (f.minRod || 0);
+    });
     let fish = 'sock', diff = 10;
+    if (where === 'lava') { this.ui.toast('Fishing in lava? Bold. Nothing bites, but your line is now on fire.'); return; }
     if (pool.length && (Math.random() > 0.12 || where === 'mine')) {
       const tot = pool.reduce((a, f) => a + f.weight, 0); let r = Math.random() * tot;
       for (const f of pool) { r -= f.weight; if (r <= 0) { fish = f.id; diff = f.diff; break; } }
     } else fish = ['sock', 'driftwood', 'seaweed'][Math.floor(Math.random() * 3)];
-    this.fishing = { phase: 'wait', t: 1.5 + Math.random() * 4, bx: tile.x * TS + 8, by: tile.y * TS + 8, fish, diff, fishY: 150, fishV: 0, fishT: 0, target: 150, barY: 200, barV: 0, barH: 70 + (s.tools.rod || 0) * 18, prog: 0.3 };
+    // bait halves the wait; tackle helps in the reel
+    let wait = 1.5 + Math.random() * 4;
+    if (this.has('bait')) { this.removeItem('bait', 1); wait *= 0.5; }
+    const barH = 70 + (s.tools.rod || 0) * 18 + (this.has('spinner') ? 16 : 0);
+    this.fishing = { phase: 'wait', t: wait, bx: tile.x * TS + 8, by: tile.y * TS + 8, fish, diff, fishY: 150, fishV: 0, fishT: 0, target: 150, barY: 200, barV: 0, barH, prog: 0.3 };
+    if (LEGENDARY[fish]) this.ui.toast('Something ENORMOUS is circling your line...');
     this.audio.sfx('splash');
   }
   updateFishingWait(dt: number) {
@@ -1487,11 +1660,18 @@ export class Game {
     f.fishV += (Math.sign(f.target - f.fishY) * spd * 6 - f.fishV * 3) * dt;
     f.fishY = Math.max(10, Math.min(290, f.fishY + f.fishV * dt + (Math.random() - 0.5) * f.diff * 0.05));
     const inside = f.fishY >= f.barY && f.fishY <= f.barY + f.barH;
-    f.prog += (inside ? 0.3 : -0.22) * dt;
+    f.prog += (inside ? 0.3 : -0.22 * (this.has('trap_bobber') ? 0.6 : 1)) * dt;
     this.ui.fishDraw(f);
     if (f.prog >= 1) {
       this.ui.fishShow(false); this.fishing = null;
-      this.addItem(f.fish, 1, true); this.s.stats.fish++; this.audio.sfx('catch');
+      const s = this.s;
+      const fq = f.diff > 60 && Math.random() < 0.4 ? 2 : Math.random() < 0.3 ? 1 : 0;
+      this.addItem(f.fish, 1, true, fq); s.stats.fish++; this.audio.sfx('catch');
+      const first = !s.fishCaught[f.fish];
+      s.fishCaught[f.fish] = (s.fishCaught[f.fish] || 0) + 1;
+      if (first) this.ui.toast(`📘 New entry in your fish encyclopedia: ${itemName(f.fish)}!`);
+      if (LEGENDARY[f.fish]) { s.flags['legend_' + f.fish] = true; this.addGossip('legend'); this.fireworksT = 3; this.audio.sfx('solve'); }
+      if (f.fish === 'glimmer_koi') this.addGossip('koi');
       if (this.mini?.kind === 'derby') this.mini.count++;
       this.floater(this.player.x, this.player.y - 34, `Caught a ${itemName(f.fish)}!`, '#ffe060');
       this.ui.toast(`You caught a ${itemName(f.fish)}!`, f.fish);
@@ -1511,6 +1691,24 @@ export class Game {
     this.newDay(true);
   }
 
+  /** A new baby joins the family: ask for a name, then they live in the nursery. */
+  nameBaby() {
+    const s = this.s; s.flags.nameBaby = false;
+    const spouse = NPC_BY_ID[s.spouse!]?.name || 'Your partner';
+    this.ui.dialog(spouse, ["[blush] {player}... look. Our little one is here. Isn't she... isn't he... isn't this tiny person PERFECT?", 'What shall we call them?'], { portrait: '_', onClose: () => {
+      this.ui.prompt('Name your baby', ['Rowan Jr.', 'Pip', 'Juniper', 'Basil', 'Clover', 'Wren II'][s.children.length % 6], (name) => {
+        const c: ST.Child = { id: `child_${s.children.length}`, name: (name || 'Pip').slice(0, 14), born: absDay(s), look: ST.makeChildLook(this), stage: 'baby' };
+        s.children.push(c);
+        const def = ST.registerChild(c, s.children.length - 1);
+        s.rel[def.id] = { pts: 500, talked: false, gifts: 0, giftToday: false, dating: false, married: false, events: [], met: true };
+        this.npcs.push(new Npc(def));
+        this.world.invalidate('house'); this.enterMap('house', this.ptile().x, this.ptile().y);
+        this.addGossip('baby'); this.audio.sfx('solve'); this.fireworksT = 2;
+        this.ui.toast(`👶 Welcome to the family, ${c.name}!`);
+      });
+    } });
+  }
+
   newDay(passedOut: boolean) {
     const s = this.s;
     const late = s.time >= 1440;
@@ -1520,28 +1718,20 @@ export class Game {
       const lines: string[] = [];
       // shipping
       let total = 0;
-      for (const b of s.bin) { const v = this.sellPrice(b.id) * b.n; total += v; s.stats.shipped += b.n; lines.push(`${b.n} × ${itemName(b.id)} — ${v}g`); }
+      for (const b of s.bin) { const v = this.sellPrice(b.id, b.q) * b.n; total += v; s.stats.shipped += b.n; lines.push(`${b.n} × ${b.q ? QUALITY_NAME[b.q] + ' ' : ''}${itemName(b.id)} — ${v}g`); }
       s.gold += total; s.stats.earned += total; s.bin = [];
       // date & weather
       const seasonChange = s.day === 28;
       const nextSeason = seasonChange ? (s.season + 1) % 4 : s.season;
-      // crops
+      // crops (outdoors and in the greenhouse)
       const farm = this.world.get('farm');
+      const greenhouse = s.greenhouseLvl ? this.world.get('greenhouse') : null;
       const rainToday = s.weather === 'rain' || s.weather === 'storm';
-      let withered = 0;
-      for (const o of [...farm.objs]) {
-        if (o.kind !== 'crop' || o.data.dead) continue;
-        const cd = CROPS[o.data.crop];
-        const wet = farm.watered.has(farm.i(o.x, o.y)) || rainToday;
-        if (wet && o.data.grown < cd.days) {
-          const thriving = cd.best === s.season;
-          const struggling = !thriving && cd.seasons.includes(s.season) && Math.random() < 0.25;
-          if (!struggling) o.data.grown++;
-          for (const p of [thriving ? 0.3 : 0, o.data.fert ? 0.25 : 0, s.creatures.mossling ? 0.2 : 0]) if (p && Math.random() < p && o.data.grown < cd.days) o.data.grown++;
-        }
-        if (seasonChange && !cd.seasons.includes(nextSeason) && !s.creatures.emberbeetle) { o.data.dead = true; withered++; }
-      }
-      if (withered) lines.push(`🍂 ${withered} crop${withered > 1 ? 's' : ''} withered as the season changed.`);
+      const { withered } = FP.growCrops(this, farm, rainToday, seasonChange, nextSeason);
+      if (greenhouse) { FP.growCrops(this, greenhouse, false, seasonChange, nextSeason); greenhouse.watered.clear(); }
+      if (withered) lines.push(`🍂 ${withered} crop${withered > 1 ? 's' : ''} withered as the season changed.${s.greenhouseLvl ? '' : ' (A greenhouse would protect them.)'}`);
+      FP.overnightFarmObjects(this, greenhouse ? [farm, greenhouse] : [farm], lines);
+      FP.farmEvent(this, farm, lines);
       // crows raid unprotected crops
       const crops = farm.objs.filter((o) => o.kind === 'crop' && !o.data.dead);
       const scare = farm.objs.filter((o) => o.kind === 'scarecrow');
@@ -1557,7 +1747,7 @@ export class Game {
       for (let i = 0; i < farm.tiles.length; i++) {
         if (farm.tiles[i] === T.Tilled && !farm.grid[i] && !farm.watered.has(i) && Math.random() < 0.12) farm.tiles[i] = T.Grass;
       }
-      farm.watered.clear();
+      farm.watered.clear(); farm.ver++;
       // animals
       for (const a of s.animals) {
         const def = ANIMALS[a.type];
@@ -1579,10 +1769,13 @@ export class Game {
       }
       s.pending = s.pending.filter((p) => p.days > 0);
       // wedding
+      let weddingToday = false;
       if (s.weddingDay && absDay(s) + 1 >= s.weddingDay && s.spouse) {
         const r = s.rel[s.spouse]; r.married = true; r.dating = false; s.weddingDay = null;
-        lines.push(`💍 You married ${NPC_BY_ID[s.spouse].name}! The whole town came. Mayor Bramble's speech lasted 40 minutes.`);
+        weddingToday = true; this.addGossip('married');
+        lines.push(`💍 Today is your wedding day! The whole town is gathering in the square.`);
       }
+      ST.childOvernight(this, lines);
       // spouse helps
       if (s.spouse && s.rel[s.spouse]?.married && !passedOut) {
         const r = Math.random();
@@ -1592,6 +1785,8 @@ export class Game {
       // date advance
       s.day++;
       if (s.day > 28) { s.day = 1; s.season = (s.season + 1) % 4; if (s.season === 0) s.year++; lines.push(`🌸 Welcome to ${SEASONS[s.season]}!`); }
+      if (weddingToday) { s.weddingDate = [s.season, s.day, s.year]; s.weddingAbs = absDay(s); }
+      ST.anniversaryCheck(this, lines);
       s.weather = s.tomorrow;
       const roll = Math.random();
       s.tomorrow = s.season === 3 ? (roll < 0.35 ? 'snow' : 'sun') : roll < 0.05 && s.season === 1 ? 'storm' : roll < 0.25 ? 'rain' : 'sun';
@@ -1599,13 +1794,13 @@ export class Game {
       const todayF = SZ.todayFest(this);
       if (todayF?.map) s.weather = s.season === 3 ? 'snow' : 'sun';
       if (todayF?.id === 'christmas') s.weather = 'snow';
-      // sprinklers water their neighbours each morning
+      // sprinklers water their neighbours each morning (farm and greenhouse)
       let sprinkled = 0;
-      for (const o of farm.objs) {
+      for (const mm of greenhouse ? [farm, greenhouse] : [farm]) for (const o of mm.objs) {
         if (o.kind !== 'sprinkler' && o.kind !== 'qsprinkler') continue;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           if ((dx === 0 && dy === 0) || (o.kind === 'sprinkler' && dx !== 0 && dy !== 0)) continue;
-          if (farm.get(o.x + dx, o.y + dy) === T.Tilled) { farm.watered.add(farm.i(o.x + dx, o.y + dy)); sprinkled++; }
+          if (mm.get(o.x + dx, o.y + dy) === T.Tilled) { mm.watered.add(mm.i(o.x + dx, o.y + dy)); sprinkled++; }
         }
       }
       if (s.weather === 'rain' || s.weather === 'storm') for (let i = 0; i < farm.tiles.length; i++) if (farm.tiles[i] === T.Tilled) farm.watered.add(i);
@@ -1627,11 +1822,12 @@ export class Game {
       // world
       this.world.newDay();
       this.divedToday.clear(); this.islandsToday.clear(); this.oceanReturn = null; this.diveReturn = null;
-      s.farmMap = farm.serialize();
+      this.world.saveAll();
+      if (s.museum.filter(Boolean).length === MUSEUM_IDS.length && !s.flags.museumGossip) { s.flags.museumGossip = true; this.addGossip('museum'); }
       const house = this.world.get('house');
       const bed = house.spots.bed;
       s.map = 'house'; s.x = bed.x; s.y = bed.y; s.dir = 0;
-      for (const n of this.npcs) { n.targetKey = ''; n.path = []; const sp = this.world.spot(this.scheduleTarget(n)); if (sp) n.place(sp.map, sp.x, sp.y); }
+      for (const n of this.npcs) { n.targetKey = ''; n.path = []; const sp = this.world.spot(this.scheduleTarget(n)); if (sp) n.place(sp.map, sp.x, sp.y); else n.map = 'away'; }
       const ok = saveGame(s);
       this.enterMap('house', bed.x, bed.y, 0);
       const title = passedOut ? `You passed out!${s.flags.passOutBill ? ` Dr. Juniper's bill: ${s.flags.passOutBill}g` : ''}` : `Day ${s.day - 1 || 28} complete`;
@@ -1642,6 +1838,8 @@ export class Game {
       this.ui.showSummary(title, lines, total, () => {
         this.ui.fade(false); this.transitioning = false; this.ui.updateHUD(); this.ui.renderHotbar();
         if (s.day === 1) this.ui.toast(`It's the first day of ${SEASONS[s.season]}! New seeds are in stock at Pippa's.`);
+        if (weddingToday) ST.weddingScene(this);
+        else if (s.flags.nameBaby) this.nameBaby();
       });
     }, 600);
   }

@@ -23,7 +23,7 @@ const closeAll = () => run(() => { const u = window.game.ui; u.closePanel(); u.d
 
 await page.goto('http://localhost:5198/');
 await run(() => localStorage.clear()); await page.reload(); await wait(400);
-await page.click('#newg'); await wait(300); await page.click('#start'); await wait(800);
+await page.click('#newg'); await wait(250); await page.click('[data-a="new"][data-n="1"]'); await wait(300); await page.click('#start'); await wait(800);
 // skip intro instantly
 await run(() => { const g = window.game; g.cutscene = null; g.train = null; g.hidePlayer = false; g.s.flags.intro = false; g.npc('bramble').freeze = 0; for (const id in g.s.rel) g.s.rel[id].met = true; });
 await closeAll();

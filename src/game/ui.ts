@@ -2,10 +2,14 @@ import type { Game } from './game';
 import { ITEMS, SEASONS, itemName } from '../data/items';
 import { SHOPS, ANIMALS, BUILDS, TOOL_UPGRADES, Entry } from '../data/shops';
 import { NPCS, NPC_BY_ID, CREATURES, CREATURE_HINTS } from '../data/npcs';
-import { itemIconURL, portraitURL } from '../render/art';
+import { itemIconURL, portraitURL, exprFor, Expr } from '../render/art';
 import { fmtTime, hearts, PLAYER_LOOKS, hasSave } from './state';
 import { FESTIVALS, BIRTHDAYS, festivalOn } from '../data/calendar';
-import { thrivingIn, CROPS } from '../data/items';
+import { thrivingIn, CROPS, QUALITY_COL, QUALITY_NAME, FISH, LEGENDARY } from '../data/items';
+import * as ST from './stories';
+import * as AC from './access';
+import { FARM_TYPES } from '../world/build';
+import { SLOTS, slotSummary, loadSlot, deleteSlot, firstEmptySlot, saveToCode, codeToSave, writeSlot, SaveState } from './state';
 import * as SZ from './seasonal';
 import { mountCreator, randomLook } from './creator';
 import * as GD from './guide';
@@ -13,13 +17,14 @@ import { familyOf } from '../data/npcs';
 import type { Look } from '../render/art';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const absDayOf = (s: any) => (s.year - 1) * 112 + s.season * 28 + s.day;
 const WEATHER_ICON: Record<string, string> = { sun: '☀️', rain: '🌧️', storm: '⛈️', snow: '❄️' };
 
 function el(tag: string, cls = '', html = ''): HTMLElement { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
 function esc(s: string) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
 export interface Choice { label: string; fn?: () => void; disabled?: boolean; }
-interface DialogOpts { portrait?: string; choices?: Choice[]; onClose?: () => void; hearts?: number; sub?: string; }
+interface DialogOpts { face?: { look: Look; key: string }; portrait?: string; choices?: Choice[]; onClose?: () => void; hearts?: number; sub?: string; }
 
 export class UI {
   root = document.getElementById('ui')!;
@@ -103,24 +108,39 @@ export class UI {
       if (st) {
         const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id, ITEMS[st.id]?.tool ? s.tools[ITEMS[st.id].tool!] || 0 : 0); d.appendChild(img);
         if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
+        if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
+        if (st.id === 'can') {
+          // water gauge on the watering can
+          const cap = 20 + (s.tools.can || 0) * 10, w = s.flags.water ?? cap;
+          const gauge = el('span', 'gauge'); gauge.innerHTML = `<span style="width:${Math.max(0, (w / cap) * 100)}%;background:${w <= 3 ? '#e05a3a' : '#5ab0e0'}"></span>`;
+          d.appendChild(gauge);
+        }
       }
       d.onclick = () => { s.slot = i; this.renderHotbar(); };
       this.hotbar.appendChild(d);
     }
     const cur = s.inv[s.slot];
-    this.itemName.textContent = cur ? this.g.itemLabel(cur.id) : '';
+    const wl = cur?.id === 'can' ? ` (${s.flags.water ?? 20 + (s.tools.can || 0) * 10}/${20 + (s.tools.can || 0) * 10} water)` : '';
+    this.itemName.textContent = cur ? (cur.q ? QUALITY_NAME[cur.q] + ' ' : '') + this.g.itemLabel(cur.id) + wl : '';
     this.itemName.style.opacity = '1';
     clearTimeout(this.nameTimer);
     this.nameTimer = window.setTimeout(() => (this.itemName.style.opacity = '0'), 1800);
   }
 
   // ---------- Dialog ----------
+  pageExpr: Expr[] = []; face: { look: Look; key: string } | null = null;
   dialog(speaker: string, text: string | string[], opts: DialogOpts = {}) {
     this.speaker = speaker;
-    this.pages = (Array.isArray(text) ? text : [text]).map((t) => this.g.fill(t));
+    const raw = (Array.isArray(text) ? text : [text]).map((t) => this.g.fill(t));
+    this.pageExpr = raw.map((t) => exprFor(t));
+    this.pages = raw.map((t) => t.replace(/^\[(happy|sad|surprised|blush|angry|neutral)\]\s*/, ''));
+    // speakers who are villagers get a portrait whose expression follows each line
+    const npc = speaker ? NPCS.find((n) => n.name === speaker) : null;
+    this.face = npc && (opts.portrait || opts.face) ? { look: npc.look, key: npc.id } : opts.face || null;
     this.page = 0; this.shown = 0; this.dopts = opts; this.focusIdx = 0;
     this.dialogEl.classList.remove('hidden');
     this.renderDialog();
+    if (npc) this.g.emoteFor(npc.id, this.pageExpr[0]);
   }
   private renderDialog() {
     const o = this.dopts;
@@ -128,8 +148,9 @@ export class UI {
     const last = this.page === this.pages.length - 1;
     const full = this.shown >= txt.length;
     let h = '';
-    if (o.portrait) h += `<div class="portrait"><img src="${o.portrait}"><div class="who">${esc(this.speaker)}</div>${o.hearts !== undefined ? `<div class="hearts">${'♥'.repeat(o.hearts)}<span style="color:#c9b08a">${'♥'.repeat(Math.max(0, 10 - o.hearts))}</span></div>` : ''}${o.sub ? `<div style="font-size:11px;opacity:.7">${esc(o.sub)}</div>` : ''}</div>`;
-    h += `<div style="flex:1">${!o.portrait && this.speaker ? `<div style="font-weight:bold;margin-bottom:4px">${esc(this.speaker)}</div>` : ''}<div class="text">${esc(txt.slice(0, Math.floor(this.shown)))}</div><div class="choices"></div></div>`;
+    const portrait = this.face ? portraitURL(this.face.look, this.face.key, this.pageExpr[this.page] || 'neutral') : o.portrait === '_' ? undefined : o.portrait;
+    if (portrait) h += `<div class="portrait"><img src="${portrait}"><div class="who">${esc(this.speaker)}</div>${o.hearts !== undefined ? `<div class="hearts">${'♥'.repeat(o.hearts)}<span style="color:#c9b08a">${'♥'.repeat(Math.max(0, 10 - o.hearts))}</span></div>` : ''}${o.sub ? `<div style="font-size:11px;opacity:.7">${esc(o.sub)}</div>` : ''}</div>`;
+    h += `<div style="flex:1">${!portrait && this.speaker ? `<div style="font-weight:bold;margin-bottom:4px">${esc(this.speaker)}</div>` : ''}<div class="text">${esc(txt.slice(0, Math.floor(this.shown)))}</div><div class="choices"></div></div>`;
     if (!(last && o.choices && full)) h += `<div class="more">${full ? '▼ click / space' : ''}</div>`;
     this.dialogEl.innerHTML = h;
     if (last && full && o.choices) {
@@ -153,7 +174,7 @@ export class UI {
   advance() {
     const txt = this.pages[this.page] || '';
     if (this.shown < txt.length) { this.shown = txt.length; this.renderDialog(); return; }
-    if (this.page < this.pages.length - 1) { this.page++; this.shown = 0; this.renderDialog(); return; }
+    if (this.page < this.pages.length - 1) { this.page++; this.shown = 0; this.renderDialog(); if (this.face) this.g.emoteFor(this.face.key, this.pageExpr[this.page]); return; }
     if (this.dopts.choices) return;
     this.dialogEl.classList.add('hidden');
     const cb = this.dopts.onClose; this.dopts = {};
@@ -254,7 +275,7 @@ export class UI {
       c.fillStyle = col; c.fillRect(x * ts, y * ts, ts, ts);
     }
     const labels: { x: number; y: number; text: string }[] = [];
-    const NAMES: Record<string, string> = { store: 'Larkspur Provisions (seeds)', cafe: 'Kettle & Crumb (café)', forge: 'Ember Forge (tools)', clinic: 'Clinic', manor: "Mayor's Manor", museum: 'Museum', school: 'School', carpenter: 'Oakhart Builds', boatshop: 'Barnacle Bait & Boats', ranch: 'Meadowlark Ranch (animals)', house: 'Your cabin', coop: 'Coop', barn: 'Barn', home_ellis: "Ellis's house", home_wren: 'The Finch family', home_rowan: "Rowan's house", home_goldie: "Goldie's hut", home_hob: "Hob's cabin" };
+    const NAMES: Record<string, string> = { store: 'Larkspur Provisions (seeds)', cafe: 'Kettle & Crumb (café)', forge: 'Ember Forge (tools)', clinic: 'Clinic', manor: "Mayor's Manor", museum: 'Museum', school: 'School', carpenter: 'Oakhart Builds', boatshop: 'Barnacle Bait & Boats', ranch: 'Meadowlark Ranch (animals)', house: 'Your cabin', coop: 'Coop', barn: 'Barn', home_ellis: "Ellis's house", home_wren: 'The Finch family', home_rowan: "Rowan's house", home_goldie: "Goldie's hut", home_hob: "Hob's cabin", lighthouse: 'Lighthouse', wizard: "Mortimer's Tower", greenhouse: 'Greenhouse' };
     for (const o of m.objs) {
       const X = o.x * ts, Y = o.y * ts;
       if (o.kind === 'tree') { c.fillStyle = season === 2 ? '#c06a2a' : '#2e6a32'; c.beginPath(); c.arc(X + ts / 2, Y + ts / 2, ts * 0.55, 0, Math.PI * 2); c.fill(); }
@@ -277,8 +298,21 @@ export class UI {
     }
     const nice: Record<string, string> = { town: 'Town', farm: 'Farm', beach: 'Beach', forest: 'Forest', mountain: 'Mountain', station: 'Station' };
     for (const [to, e] of exits) labels.push({ x: (e.x / e.n) * ts + ts / 2, y: (e.y / e.n) * ts + (e.y / e.n < m.h / 2 ? ts * 3 : -ts), text: `➜ ${nice[to]}` });
-    // villagers out and about on this map
-    for (const n of g.npcs) if (n.map === cur) { c.fillStyle = n.def.look.shirt; c.beginPath(); c.arc(n.x / 16 * ts, (n.y - 6) / 16 * ts, Math.max(2, ts * 0.45), 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff'; c.stroke(); }
+    // villagers out and about on this map (a gold "!" marks someone with a story or job for you)
+    const targets = ST.storyTargets(g);
+    for (const n of g.npcs) if (n.map === cur) {
+      const nx = n.x / 16 * ts, ny = (n.y - 6) / 16 * ts;
+      c.fillStyle = n.def.look.shirt; c.beginPath(); c.arc(nx, ny, Math.max(2, ts * 0.45), 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
+      if (targets.has(n.def.id)) { c.font = `bold ${ts + 6}px sans-serif`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#3a2010'; c.strokeText('!', nx, ny - ts); c.fillStyle = '#ffd23a'; c.fillText('!', nx, ny - ts); }
+    }
+    // today's festival
+    const fest = festivalOn(g.s.season, g.s.day);
+    if (fest && fest.map === cur && fest.center) labels.push({ x: fest.center.x * ts, y: fest.center.y * ts - ts * 2, text: `${fest.icon} ${fest.name}` });
+    // your pins
+    for (const p of g.s.pins.filter((p) => p.map === cur)) {
+      c.fillStyle = '#e83a8a'; c.beginPath(); c.arc(p.x * ts + ts / 2, p.y * ts + ts / 2, Math.max(3, ts * 0.6), 0, Math.PI * 2); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+      labels.push({ x: p.x * ts + ts / 2, y: p.y * ts - 4, text: `📍 ${p.label}` });
+    }
     // labels
     c.font = `bold ${Math.max(10, ts + 3)}px Trebuchet MS, sans-serif`; c.textAlign = 'center';
     for (const l of labels) {
@@ -292,10 +326,31 @@ export class UI {
       c.fillStyle = '#e83a3a'; c.beginPath(); c.arc(px, py, Math.max(3, ts * 0.7), 0, Math.PI * 2); c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
       c.lineWidth = 3; c.strokeStyle = 'rgba(40,24,10,0.9)'; c.strokeText('You', px, py - ts - 2); c.fillStyle = '#fff'; c.fillText('You', px, py - ts - 2);
     }
-    const wrap = el('div'); wrap.style.cssText = 'overflow:auto;text-align:center'; wrap.appendChild(cv); body.appendChild(wrap);
-    const here = g.npcs.filter((n) => n.map === cur).map((n) => `<span style="white-space:nowrap"><span class="mdot" style="background:${n.def.look.shirt}"></span>${esc(n.def.name)}</span>`).join(' ');
-    body.appendChild(el('div', 'desc', `${here ? `<b>Villagers here now:</b> ${here}` : 'No villagers here right now.'}<br><small>Press M to close. The red dot is you. Arrows show where paths lead.</small>`));
+    // zoom (wheel / buttons), pan (drag), pins (click to add, right-click a pin to remove)
+    const wrap = el('div', 'mapwrap'); wrap.appendChild(cv); body.appendChild(wrap);
+    const view = this.mapView[cur] || (this.mapView[cur] = { z: 1, x: 0, y: 0 });
+    const apply = () => { cv.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`; };
+    apply();
+    wrap.onwheel = (e) => { e.preventDefault(); view.z = Math.max(1, Math.min(4, view.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); if (view.z === 1) { view.x = 0; view.y = 0; } apply(); };
+    let drag: { x: number; y: number; moved: boolean } | null = null;
+    wrap.onmousedown = (e) => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY, moved: false }; };
+    wrap.onmousemove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; if (drag.moved) { view.x += dx; view.y += dy; drag.x = e.clientX; drag.y = e.clientY; apply(); } };
+    const tileAt = (e: MouseEvent) => { const r = cv.getBoundingClientRect(); return { x: Math.floor(((e.clientX - r.left) / r.width) * m.w), y: Math.floor(((e.clientY - r.top) / r.height) * m.h) }; };
+    wrap.onmouseup = (e) => {
+      if (drag && !drag.moved && e.button === 0) {
+        const t = tileAt(e);
+        if (t.x >= 0 && t.y >= 0 && t.x < m.w && t.y < m.h) this.prompt('Name this pin', `Pin ${g.s.pins.length + 1}`, (label) => { g.s.pins.push({ map: cur, x: t.x, y: t.y, label: label || 'Pin' }); this.openMap(cur); });
+      }
+      drag = null;
+    };
+    wrap.oncontextmenu = (e) => { e.preventDefault(); const t = tileAt(e); const i = g.s.pins.findIndex((p) => p.map === cur && Math.abs(p.x - t.x) <= 1 && Math.abs(p.y - t.y) <= 1); if (i >= 0) { g.s.pins.splice(i, 1); this.openMap(cur); } };
+    const zr = el('div'); zr.style.cssText = 'display:flex;gap:6px;justify-content:center;margin-top:6px';
+    for (const [lab, f] of [['＋ Zoom in', 1.3], ['－ Zoom out', 1 / 1.3], ['⟲ Reset', 0]] as [string, number][]) { const b = el('button', 'btn', lab) as HTMLButtonElement; b.onclick = () => { if (!f) { view.z = 1; view.x = 0; view.y = 0; } else view.z = Math.max(1, Math.min(4, view.z * f)); apply(); }; zr.appendChild(b); }
+    body.appendChild(zr);
+    const here = g.npcs.filter((n) => n.map === cur).map((n) => `<span style="white-space:nowrap"><span class="mdot" style="background:${n.def.look.shirt}"></span>${esc(n.def.name)}${targets.has(n.def.id) ? ' ❗' : ''}</span>`).join(' ');
+    body.appendChild(el('div', 'desc', `${here ? `<b>Villagers here now:</b> ${here}` : 'No villagers here right now.'}<br><small>Scroll to zoom, drag to pan. Click to drop a pin, right-click a pin to remove it. ❗ = has a story or job for you.</small>`));
   }
+  mapView: Record<string, { z: number; x: number; y: number }> = {};
 
   // ---------- Calendar ----------
   openCalendar(season = this.g.s.season) {
@@ -376,11 +431,64 @@ export class UI {
     slider('🎵 Music volume', st.music, 0, 1, 0.05, pct, (v) => (st.music = v));
     slider('🔊 Sound effects volume', st.sfx, 0, 1, 0.05, pct, (v) => { st.sfx = v; g.audio.sfx('menu'); });
     slider('💬 Text speed', st.text, 20, 200, 10, (v) => (v >= 200 ? 'Instant' : v < 45 ? 'Slow' : v < 100 ? 'Normal' : 'Fast'), (v) => (st.text = v >= 200 ? 9999 : v));
-    const row = el('div', 'shoprow'); row.innerHTML = '<div class="nm">⌨️ Show controls hint (top-left)</div>';
-    const b = el('button', 'btn', st.hint ? 'On' : 'Off') as HTMLButtonElement;
-    b.onclick = () => { st.hint = !st.hint; b.textContent = st.hint ? 'On' : 'Off'; g.applySettings(); };
-    row.appendChild(b); body.appendChild(row);
-    body.appendChild(el('div', 'note', '🎮 <b>Controller:</b> Left stick / D-pad move · <b>A</b> interact & confirm · <b>X</b> use tool · <b>B</b> back / menu · <b>Y</b> backpack · <b>LB/RB</b> hotbar · <b>Select</b> journal. In menus, the D-pad moves between buttons and A presses them.'));
+    const toggle = (label: string, on: boolean, set: (v: boolean) => void, desc = '') => {
+      const row = el('div', 'shoprow'); row.innerHTML = `<div class="nm">${label}${desc ? `<small>${desc}</small>` : ''}</div>`;
+      const b = el('button', 'btn', on ? 'On' : 'Off') as HTMLButtonElement;
+      b.onclick = () => { on = !on; set(on); b.textContent = on ? 'On' : 'Off'; g.applySettings(); };
+      row.appendChild(b); body.appendChild(row);
+    };
+    toggle('⌨️ Show controls hint (top-left)', st.hint, (v) => (st.hint = v));
+    body.appendChild(el('h3', '', '♿ Accessibility'));
+    slider('🔠 Interface size', st.textScale || 1, 0.85, 1.5, 0.05, pct, (v) => (st.textScale = v));
+    const vr = el('div', 'shoprow'); vr.innerHTML = '<div class="nm">🎨 Colour vision<small>Shifts colours so they are easier to tell apart.</small></div>';
+    const sel = document.createElement('select'); sel.className = 'btn';
+    for (const [k, nm] of AC.VISION_MODES) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if ((st.vision || 'none') === k) o.selected = true; sel.appendChild(o); }
+    sel.onchange = () => { st.vision = sel.value; g.applySettings(); };
+    vr.appendChild(sel); body.appendChild(vr);
+    toggle('🌿 Relaxed mode', !!st.relaxed, (v) => (st.relaxed = v), 'No energy drain, no fainting at 2am or in the mines. Just farming and friends.');
+    body.appendChild(el('h3', '', '⌨️ Keys & 🎮 controller buttons'));
+    body.appendChild(el('div', '', '<small>Click a key or button, then press the new one. Arrow keys always move.</small>'));
+    const grid = el('div', 'bindgrid');
+    for (const a of AC.ACTIONS) {
+      const cur = st.keys?.[a.id] || a.key;
+      const kb = el('button', 'btn', AC.keyLabel(cur)) as HTMLButtonElement;
+      kb.onclick = () => { kb.textContent = 'Press a key…'; g.input.capture = (k) => { st.keys = { ...(st.keys || {}), [a.id]: k }; g.applySettings(); this.openSettings(); }; };
+      grid.appendChild(el('div', '', esc(a.label))); grid.appendChild(kb);
+      if (a.pad !== undefined) {
+        const pb = el('button', 'btn', AC.padLabel(st.pad?.[a.id] ?? a.pad)) as HTMLButtonElement;
+        pb.onclick = () => { pb.textContent = 'Press a button…'; g.input.padCapture = (bi) => { st.pad = { ...(st.pad || {}), [a.id]: bi }; g.applySettings(); this.openSettings(); }; };
+        grid.appendChild(pb);
+      } else grid.appendChild(el('div', '', ''));
+    }
+    body.appendChild(grid);
+    const reset = el('button', 'btn', 'Reset all bindings') as HTMLButtonElement; reset.onclick = () => { st.keys = {}; st.pad = {}; g.applySettings(); this.openSettings(); };
+    body.appendChild(reset);
+    body.appendChild(el('h3', '', '💾 Save'));
+    const sv = el('div'); sv.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    const b1 = el('button', 'btn', '📋 Copy save code') as HTMLButtonElement;
+    b1.onclick = () => this.showSaveCode(saveToCode(g.s));
+    const b2 = el('button', 'btn', '⬇ Export save file') as HTMLButtonElement;
+    b2.onclick = () => this.downloadSave(g.s);
+    sv.append(b1, b2); body.appendChild(sv);
+    body.appendChild(el('div', '', '<small>Your game saves automatically when you sleep. A save code lets you move your farm to another device: copy it here, then paste it on the title screen there (Load game → Import).</small>'));
+  }
+
+  showSaveCode(code: string) {
+    const body = this.openPanel('code', '📋 Save code');
+    const ta = document.createElement('textarea'); ta.value = code; ta.className = 'codebox'; ta.readOnly = true; ta.id = 'savecode';
+    body.appendChild(ta);
+    const b = el('button', 'btn', 'Copy to clipboard') as HTMLButtonElement;
+    b.onclick = () => { navigator.clipboard?.writeText(code).then(() => this.toast('Save code copied!')).catch(() => { ta.select(); this.toast('Select all and copy (Ctrl+C).'); }); };
+    body.appendChild(b);
+    body.appendChild(el('div', '', `<small>${(code.length / 1024).toFixed(0)} KB of text. Paste it on another device's title screen under Load game → Import.</small>`));
+    setTimeout(() => ta.select(), 30);
+  }
+  downloadSave(s: SaveState) {
+    try {
+      const blob = new Blob([JSON.stringify(s)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `driftwood-hollow-${s.name.replace(/\W+/g, '_')}-Y${s.year}.json`; a.click();
+      this.toast('Save file downloaded.');
+    } catch { this.toast("Downloads aren't available here. Use the save code instead."); }
   }
 
   openInventory() {
@@ -395,6 +503,7 @@ export class UI {
       if (st) {
         const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id, ITEMS[st.id]?.tool ? s.tools[ITEMS[st.id].tool!] || 0 : 0); d.appendChild(img);
         if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
+        if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
         d.onmouseenter = () => { const it = ITEMS[st.id]; desc.innerHTML = `<b>${esc(this.g.itemLabel(st.id))}</b>${it.sell ? ` <span style="color:#9a6a10">(sells ${it.sell}g)</span>` : ''}${it.energy ? ` <span style="color:#3a8a3a">+${it.energy} energy</span>` : ''}<br>${esc(it.desc || '')}`; };
       }
       d.onclick = () => {
@@ -448,7 +557,7 @@ export class UI {
         if (!st) return; const it = ITEMS[st.id]; if (!it || !it.sell || it.cat === 'tool') return;
         any = true;
         const row = el('div', 'shoprow');
-        row.innerHTML = `<img class="icon" src="${itemIconURL(st.id)}"><div class="nm">${esc(it.name)} ×${st.n}<small>${esc(it.cat)}</small></div><div class="pr">${this.g.sellPrice(st.id)}g ea</div>`;
+        row.innerHTML = `<img class="icon" src="${itemIconURL(st.id)}"><div class="nm">${st.q ? `<span style="color:${QUALITY_COL[st.q]}">★</span> ${QUALITY_NAME[st.q]} ` : ''}${esc(it.name)} ×${st.n}<small>${esc(it.cat)}</small></div><div class="pr">${this.g.sellPrice(st.id, st.q)}g ea</div>`;
         const b1 = el('button', 'btn', 'Sell 1') as HTMLButtonElement; b1.onclick = () => { this.g.sellSlot(i, 1); this.openShop(id); };
         const b2 = el('button', 'btn', 'Sell all') as HTMLButtonElement; b2.onclick = () => { this.g.sellSlot(i, st.n); this.openShop(id); };
         row.append(b1, b2); body.appendChild(row);
@@ -495,9 +604,89 @@ export class UI {
         if (e.id === 'boat') return { name: 'Sailboat', desc: s.boat ? 'Yours! It\'s moored at the end of the dock.' : 'Sail to the outer isles from the beach dock. New islands every day!', price: e.price, icon: 'driftwood', disabled: s.boat || s.gold < e.price };
         if (e.id === 'divegear') return { name: 'Diving Gear', desc: s.diveGear ? 'You own it. Look for bubbles in the water.' : 'Dive at bubbling spots to explore the seabed.', price: e.price, icon: 'pearl', disabled: s.diveGear || s.gold < e.price };
         if (e.id === 'backpack') return { name: 'Big Backpack', desc: 'Upgrade to 36 inventory slots.', price: e.price, icon: 'fiber', disabled: s.gold < e.price };
+        if (e.id === 'beekit') {
+          const hh = hearts(s.rel.farley?.pts || 0);
+          if (s.flags.beekeeping) return { name: 'Beekeeping Kit', desc: 'You own it. Bertram at Oakhart Builds can now build you Bee Houses.', price: 0, icon: 'beehive', disabled: true, btn: 'Owned' };
+          return { name: 'Beekeeping Kit', desc: hh < 3 ? `Farley only trusts friends with his bees. (Needs 3 hearts with Farley, you have ${hh}.)` : "Smoker, veil, a starter colony and Farley's notes. Then Bertram can build Bee Houses from your wood and sap.", price: e.price, icon: 'beehive', disabled: hh < 3 || s.gold < e.price };
+        }
+        return null;
+      }
+      case 'make': {
+        if (e.needFlag && !s.flags[e.needFlag]) return null;
+        const mats = e.mats.map(([id, n]) => `${n} ${itemName(id)} (${this.g.count(id)})`).join(', ');
+        const ok = s.gold >= e.gold && e.mats.every(([id, n]) => this.g.count(id) >= n);
+        return { name: `Build: ${ITEMS[e.id].name}`, desc: `${ITEMS[e.id].desc} Bertram needs: ${mats}.`, price: e.gold, icon: e.id, disabled: !ok, btn: 'Build' };
       }
     }
     return null;
+  }
+
+  // ---------- Storage chests ----------
+  openStorage(o: any) {
+    const g = this.g, s = g.s, items: any[] = o.data.items;
+    const body = this.openPanel('storage', '📦 Storage Chest');
+    const mk = (arr: any[], n: number, onClick: (i: number) => void) => {
+      const grid = el('div', 'grid');
+      for (let i = 0; i < n; i++) {
+        const st = arr[i]; const d = el('div', 'slot');
+        if (st) {
+          const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id); d.appendChild(img);
+          if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
+          if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
+          d.title = `${st.q ? QUALITY_NAME[st.q] + ' ' : ''}${ITEMS[st.id]?.name}`;
+        }
+        d.onclick = () => onClick(i); grid.appendChild(d);
+      }
+      return grid;
+    };
+    const put = (from: any[], i: number, to: any[], cap: number) => {
+      const st = from[i]; if (!st || ITEMS[st.id]?.cat === 'tool' && to === items) return;
+      const same = to.findIndex((x, k) => k < cap && x && x.id === st.id && (x.q || 0) === (st.q || 0));
+      if (same >= 0) to[same].n += st.n; else { const free = to.findIndex((x, k) => k < cap && !x); if (free < 0) return this.toast('No room.'); to[free] = st; }
+      from[i] = null; g.audio.sfx('menu'); this.openStorage(o);
+    };
+    body.appendChild(el('div', '', '<small>Click an item in the chest to take it. Click an item in your backpack to store it.</small>'));
+    body.appendChild(mk(items, 24, (i) => put(items, i, s.inv, s.invSize)));
+    body.appendChild(el('div', '', '<b>Your backpack</b>'));
+    body.appendChild(mk(s.inv, s.invSize, (i) => put(s.inv, i, items, 24)));
+    const row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px;flex-wrap:wrap';
+    const dep = el('button', 'btn', '⬇ Deposit everything that matches') as HTMLButtonElement;
+    dep.onclick = () => {
+      for (let i = 12; i < s.invSize; i++) { const st = s.inv[i]; if (st && items.some((x) => x && x.id === st.id && (x.q || 0) === (st.q || 0))) put(s.inv, i, items, 24); }
+      this.openStorage(o);
+    };
+    const col = el('button', 'btn', '🎨 Change colour') as HTMLButtonElement; col.onclick = () => { o.data.color = ((o.data.color || 0) + 1) % 6; this.openStorage(o); };
+    row.append(dep, col); body.appendChild(row);
+  }
+
+  // ---------- Text input (replaces browser prompt(), which embeds block) ----------
+  prompt(title: string, def: string, cb: (v: string) => void) {
+    const body = this.openPanel('prompt', title);
+    const inp = document.createElement('input'); inp.value = def; inp.maxLength = 16; inp.className = 'promptin'; inp.id = 'promptin';
+    const ok = el('button', 'btn', 'OK') as HTMLButtonElement;
+    const done = () => { const v = inp.value.trim(); this.closePanel(); cb(v); };
+    ok.onclick = done; inp.onkeydown = (e) => { if (e.key === 'Enter') done(); e.stopPropagation(); };
+    const row = el('div'); row.style.cssText = 'display:flex;gap:8px'; row.append(inp, ok); body.appendChild(row);
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  }
+
+  // ---------- Fish encyclopedia ----------
+  openFishDex() {
+    const s = this.g.s;
+    const body = this.openPanel('fishdex', '📘 Fish Encyclopedia');
+    const caught = FISH.filter((f) => s.fishCaught[f.id]).length;
+    body.appendChild(el('div', '', `<small>${caught}/${FISH.length} species caught. Silhouettes show fish you haven't caught yet.</small>`));
+    const grid = el('div', 'dex');
+    const tm = (t: number) => `${Math.floor(t / 60) % 12 || 12}${t >= 720 && t < 1440 ? 'pm' : 'am'}`;
+    for (const f of FISH) {
+      const got = s.fishCaught[f.id];
+      const legend = LEGENDARY[f.id];
+      const card = el('div', 'dexcard' + (got ? '' : ' unk') + (legend ? ' legend' : ''));
+      const where = f.where.map((w) => ({ ocean: 'the sea', river: 'rivers', lake: 'the mountain lake', pond: 'ponds', mine: 'mine pools', island: 'island waters' } as any)[w] || w).join(', ');
+      card.innerHTML = `<img class="icon" src="${itemIconURL(f.id)}" style="${got ? '' : 'filter:brightness(0);opacity:.5'}"><div><b>${got ? esc(ITEMS[f.id].name) : '???'}</b>${legend ? ' <span class="tag">Legendary</span>' : ''}<br><small>${legend ? `Only on ${legend === 'valentine' ? "Valentine's Day" : legend === 'midsummer' ? 'Midsummer night' : legend === 'harvest' ? 'Harvest Fair day' : 'Christmas Day'}, in ${where}` : `${where} · ${f.seasons.length === 4 ? 'all year' : f.seasons.map((x) => SEASONS[x]).join('/')} · ${tm(f.from)}–${tm(f.to)}${f.rain ? ' · rain' : ''}`}</small>${got ? `<br><small>Caught ${got}×</small>` : ''}</div>`;
+      grid.appendChild(card);
+    }
+    body.appendChild(grid);
   }
 
   openRelationships() {
@@ -525,6 +714,19 @@ export class UI {
     const upcoming = FESTIVALS.map((f) => ({ f, d: ((f.season - s.season + 4) % 4) * 28 + f.day - s.day })).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d)[0] || null;
     if (upcoming) add(`📅 <b>Next festival:</b> ${upcoming.f.icon} ${esc(upcoming.f.name)} ${upcoming.d === 0 ? '<b>is today!</b>' : `in ${upcoming.d} day${upcoming.d > 1 ? 's' : ''}`}. <small>${esc(upcoming.f.desc)}</small>`);
     add(`🏛️ <b>Museum:</b> ${s.museum.filter(Boolean).length}/16 exhibits donated. · 📖 Recipes known: ${s.recipes.length}/${SZ.COOKING.length}`);
+    const fd = el('button', 'btn', '📘 Fish encyclopedia') as HTMLButtonElement; fd.onclick = () => this.openFishDex(); body.appendChild(fd);
+    body.appendChild(el('h3', '', 'Stories & Big Jobs'));
+    let anyStory = false;
+    for (const st of ST.STORIES) {
+      const ss = s.stories[st.id]; if (!ss) continue; anyStory = true;
+      if (ss.step >= st.steps.length) add(`✅ <b>${esc(st.title)}</b> <small>complete</small>`);
+      else {
+        const step = st.steps[ss.step];
+        const wait = step.wait ? Math.max(0, step.wait - (absDayOf(s) - ss.day)) : 0;
+        add(`${st.kind === 'quest' ? '📋' : '📖'} <b>${esc(st.title)}</b> (step ${ss.step + 1}/${st.steps.length})<br>${esc(step.goal)}${wait ? ` <small>(in ${wait} day${wait > 1 ? 's' : ''})</small>` : ''}${step.need ? `<br><small>Need: ${step.need.map(([id, n]) => `${n} ${esc(ST.needName(id) || id)}`).join(', ')}${step.minQ ? ' (gold quality+)' : ''}</small>` : ''}`);
+      }
+    }
+    if (!anyStory) add('<small>Befriend villagers and check the notice board in town. Stories begin when people trust you. Look for the ❗ above their heads.</small>');
     body.appendChild(el('h3', '', 'Quests'));
     const q = s.quest;
     if (q && !q.done) add(`📋 <b>Help Wanted:</b> ${esc(NPC_BY_ID[q.npc].name)} needs ${q.qty} ${esc(itemName(q.item))} (you have ${this.g.count(q.item)}). Reward: ${q.reward}g. <small>Deliver at the town notice board.</small>`);
@@ -555,6 +757,11 @@ export class UI {
       <div class="note"><b>Seasons & thriving crops</b><br>Every crop has a season it <b>thrives</b> in ✨ (check the seed description or the calendar's almanac). Thriving crops grow faster and give bigger harvests. A crop planted in one of its other seasons grows a little slower, and crops wither when the season changes to one they can't grow in.</div>
       <div class="note"><b>Calendar, festivals & birthdays</b><br>Press C for the calendar. Driftwood Hollow celebrates New Year, Easter, Valentine's Day, Midsummer, a Fishing Derby, the Harvest Fair, Halloween, Christmas (with a Secret Santa!) and New Year's Eve. On festival days, head to the festival and talk to the host. Birthday gifts count triple.</div>
       <div class="note"><b>Cooking & crafting</b><br>Cook at the stove in your house. Villagers teach you new recipes as your friendship grows. Press K to craft sprinklers (auto-water), scarecrows (crows raid unprotected fields!), compost and garden lamps.</div>
+      <div class="note"><b>Water</b><br>The watering can holds 20 uses (more when upgraded). Watch the blue gauge on its slot. Refill it at fresh water: your farm pond, rivers and lakes. Salt water at the beach won't do.</div>
+      <div class="note"><b>Quality</b><br>Crops can come out Silver ★, Gold ★ or Iridium ★. Compost, watering every day without missing one, and planting in a crop's thriving season all raise the odds. Better quality sells for more and pleases villagers more. Happy animals give better produce.</div>
+      <div class="note"><b>Growing your farm</b><br>Restore Dunmore's greenhouse (Bertram) to grow anything, any season. Plant fruit trees (Pippa) and give them room. Craft machines (K): jars, kegs, cheese presses, looms and mayonnaise machines turn produce into artisan goods, and storage chests keep things tidy. Beekeeping comes later: buy a kit from Farley once you are friends, and Bertram builds the bee houses.</div>
+      <div class="note"><b>People</b><br>A ❗ over someone's head means they have a story for you. Big multi-step jobs appear on the notice board. Villagers gossip about what you get up to, and sometimes you'll stumble into little scenes around town.</div>
+      <div class="note"><b>Adventure</b><br>The mines go deep: Frozen Caves (15+), Lava Caverns (30+), Crystal Grottoes (45+) and the Stone King on floor 50. Repair the mine carts to travel fast. Out at sea, the island chain remembers you, and four map fragments lead to Skull Rock. On Midsummer night a hidden island appears. Fog rolls in some days, so follow the lighthouse home. Catch butterflies and fireflies with a bug net, and visit the owl in the forest at night for riddles.</div>
       <div class="note"><b>Museum</b><br>Dig up wriggling spots with your hoe to find artifacts, and collect minerals in the mines. Donate them at the museum in town (east of the square) for rewards.</div>
       <div class="note"><b>Farming</b><br>Clear debris (axe for trees and stumps, pickaxe for rocks, scythe for weeds). Till soil with the hoe, plant seeds, and water every day. Rain waters for you. Harvest with E or the scythe. Put produce in the shipping bin by your house. It sells overnight.</div>
       <div class="note"><b>The right tool for the job</b><br>Big stumps need a Copper axe. Iron ore needs a Copper pickaxe, and gold and gems need Iron. Milk cows and goats with the Milk Pail. Shear sheep with Shears. Rowan at the Ember Forge upgrades tools with 5 ore and some coin.</div>
@@ -572,6 +779,7 @@ export class UI {
         { label: 'Calendar (C)', fn: () => this.openCalendar() },
         { label: 'Crafting (K)', fn: () => this.openCrafting() },
         { label: 'Journal (J)', fn: () => this.openJournal() },
+        { label: 'Fish encyclopedia', fn: () => this.openFishDex() },
         { label: 'Relationships (R)', fn: () => this.openRelationships() },
         { label: 'How to play (H)', fn: () => this.openHelp() },
         { label: 'Settings', fn: () => this.openSettings() },
@@ -622,30 +830,73 @@ export class UI {
   }
 
   // ---------- Title ----------
-  showTitle(onNew: (name: string, farm: string, look: Look, fav: string) => void, onContinue: () => void) {
+  showTitle(onNew: (name: string, farm: string, look: Look, fav: string, farmType: string, slot: number) => void, onContinue: (s?: SaveState) => void) {
     const t = el('div'); t.id = 'title';
     this.root.appendChild(t);
+    let newSlot = 1, farmType = 'standard';
     const menu = () => {
       const logo = (word: string, off: number) => [...word].map((ch, i) => `<span style="animation-delay:${((i + off) * 0.09).toFixed(2)}s, ${(0.3 + (i + off) * 0.05).toFixed(2)}s">${ch}</span>`).join('');
       t.className = 'menu';
       t.innerHTML = `<h1 class="logo"><span class="word">${logo('Driftwood', 0)}</span> <span class="word">${logo('Hollow', 10)}</span></h1>
         <div class="sub">A new life, one train ride away.</div>
         <div class="box menu-box">
-          ${hasSave() ? '<button class="btn big" id="cont">▶ Continue</button>' : ''}
+          ${hasSave() ? '<button class="btn big" id="cont">▶ Continue</button><button class="btn big" id="load">📂 Load game</button>' : ''}
           <button class="btn big" id="newg">🚂 New Game</button>
+          <button class="btn" id="mods" style="text-align:center">🧩 Mods${AC.installedMods().length ? ` (${AC.installedMods().length})` : ''}</button>
           <small style="opacity:.7;text-align:center">Best with sound on 🔊 · click anywhere to start the music</small>
         </div>
         <div id="season-label"></div>
         <div class="credit">Made with love, code, and not a single image file.</div>`;
-      const ng = t.querySelector('#newg') as HTMLButtonElement;
-      let armed = false;
-      ng.onclick = () => {
-        // In-page confirmation (browser confirm() dialogs are blocked in some embeds)
-        if (hasSave() && !armed) { armed = true; ng.textContent = '⚠ Overwrite your save? Click again'; return; }
-        create();
-      };
+      (t.querySelector('#newg') as HTMLElement).onclick = () => slots(true);
+      (t.querySelector('#mods') as HTMLElement).onclick = mods;
       const c = t.querySelector('#cont') as HTMLElement | null;
       if (c) c.onclick = () => { t.remove(); onContinue(); };
+      const l = t.querySelector('#load') as HTMLElement | null;
+      if (l) l.onclick = () => slots(false);
+    };
+    /** Save slot picker. forNew: choose a slot for a new game; otherwise load / manage saves. */
+    const slots = (forNew: boolean) => {
+      t.className = 'creating';
+      const rows = Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) => {
+        const sm = slotSummary(n);
+        return `<div class="slotrow">${sm ? `<img src="${portraitURL(sm.look, 'slot' + n)}"><div class="nm"><b>${esc(sm.name)}</b> · ${esc(sm.farm)}<br><small>${SEASONS[sm.season]} ${sm.day}, Year ${sm.year} · ${sm.gold.toLocaleString()}g</small></div>` : `<div class="nm"><i>Empty slot ${n}</i></div>`}
+          <div class="slotbtns">${forNew ? `<button class="btn" data-a="new" data-n="${n}">${sm ? 'Overwrite' : 'Start here'}</button>` : sm ? `<button class="btn" data-a="load" data-n="${n}">Load</button><button class="btn" data-a="code" data-n="${n}">📋 Code</button><button class="btn" data-a="file" data-n="${n}">⬇ File</button><button class="btn" data-a="del" data-n="${n}">🗑</button>` : ''}</div></div>`;
+      }).join('');
+      t.innerHTML = `<h1 style="font-size:40px">${forNew ? 'Choose a save slot' : 'Load game'}</h1><div class="box cr-box">${rows}
+        ${forNew ? '' : `<div class="note"><b>Import a save</b> (from another device or a backup)<br><textarea id="imp" class="codebox" placeholder="Paste a save code here"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="impcode">Import code</button><label class="btn">Import file<input type="file" id="impfile" accept=".json" hidden></label></div></div>`}
+        <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
+      (t.querySelector('#back') as HTMLElement).onclick = menu;
+      t.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.onclick = () => {
+        const n = +b.dataset.n!, a = b.dataset.a!;
+        if (a === 'new') { if (slotSummary(n) && b.textContent !== 'Click again to confirm') { b.textContent = 'Click again to confirm'; return; } newSlot = n; create(); }
+        if (a === 'load') { const s = loadSlot(n); if (s) { t.remove(); onContinue(s); } }
+        if (a === 'del') { if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; } deleteSlot(n); slots(false); }
+        if (a === 'code') { const s = loadSlot(n); if (s) { const ta = t.querySelector('#imp') as HTMLTextAreaElement; ta.value = saveToCode(s); ta.select(); navigator.clipboard?.writeText(ta.value).catch(() => {}); this.toast('Save code copied (and shown below).'); } }
+        if (a === 'file') { const s = loadSlot(n); if (s) this.downloadSave(s); }
+      });
+      const importSave = (s: SaveState | null) => {
+        if (!s) { this.toast("That doesn't look like a Driftwood Hollow save."); return; }
+        const n = firstEmptySlot() || 3; writeSlot(n, s); this.toast(`Imported ${s.name}'s farm into slot ${n}.`); slots(false);
+      };
+      const ic = t.querySelector('#impcode') as HTMLElement | null; if (ic) ic.onclick = () => importSave(codeToSave((t.querySelector('#imp') as HTMLTextAreaElement).value));
+      const ifl = t.querySelector('#impfile') as HTMLInputElement | null;
+      if (ifl) ifl.onchange = () => { const f = ifl.files?.[0]; if (!f) return; f.text().then((txt) => importSave(codeToSave(txt))); };
+    };
+    const mods = () => {
+      t.className = 'creating';
+      const list = AC.installedMods();
+      t.innerHTML = `<h1 style="font-size:40px">🧩 Mods</h1><div class="box cr-box">
+        <div class="note">Mods are JSON files that add crops, items, fish, villagers and dialogue. See <b>mods/example-mod.json</b> and the README for the format. Changes apply the next time the game loads.</div>
+        ${list.length ? list.map((m: any, i: number) => `<div class="slotrow"><div class="nm"><b>${esc(m.name || 'Untitled mod')}</b><br><small>${[m.crops?.length && `${m.crops.length} crops`, m.items?.length && `${m.items.length} items`, m.fish?.length && `${m.fish.length} fish`, m.villagers?.length && `${m.villagers.length} villagers`].filter(Boolean).join(' · ') || 'dialogue'}</small></div><button class="btn" data-del="${i}">Remove</button></div>`).join('') : '<p><i>No mods installed.</i></p>'}
+        ${this.g.modLog.length ? `<small>${this.g.modLog.map(esc).join('<br>')}</small>` : ''}
+        <div style="display:flex;gap:8px;margin-top:8px"><label class="btn">➕ Install mod file<input type="file" id="modfile" accept=".json" hidden></label><button class="btn" id="reload">🔄 Reload to apply</button></div>
+        <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
+      (t.querySelector('#back') as HTMLElement).onclick = menu;
+      (t.querySelector('#reload') as HTMLElement).onclick = () => location.reload();
+      t.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.onclick = () => { const l2 = AC.installedMods(); l2.splice(+b.dataset.del!, 1); AC.saveMods(l2); mods(); });
+      const mf = t.querySelector('#modfile') as HTMLInputElement;
+      mf.onchange = () => { const f = mf.files?.[0]; if (!f) return; f.text().then((txt) => { try { const mod = JSON.parse(txt); const l2 = AC.installedMods(); l2.push(mod); AC.saveMods(l2); this.toast(`Installed "${mod.name || f.name}". Reload to apply.`); mods(); } catch { this.toast("That file isn't valid JSON."); } }); };
     };
     const create = () => {
       t.className = 'creating';
@@ -656,16 +907,18 @@ export class UI {
             <div><label>Farm name</label><input id="fname" maxlength="16" placeholder="Sunny Acre" /></div>
             <div><label>Favourite thing</label><input id="fav" maxlength="20" placeholder="e.g. Cheese" /></div>
           </div>
+          <div class="farmtypes">${Object.entries(FARM_TYPES).map(([k, f]) => `<button class="btn ftype${k === farmType ? ' active' : ''}" data-ft="${k}"><b>${esc(f.name)}</b><small>${esc(f.desc)}</small></button>`).join('')}</div>
           <div id="creator"></div>
           <div class="cr-actions"><button class="btn" id="back">◀ Back</button><button class="btn" id="start" style="font-size:20px">🚂 Board the train!</button></div>
         </div>`;
       const cr = mountCreator(t.querySelector('#creator') as HTMLElement, randomLook());
       (t.querySelector('#pname') as HTMLInputElement).focus();
+      t.querySelectorAll<HTMLButtonElement>('.ftype').forEach((b) => b.onclick = () => { farmType = b.dataset.ft!; t.querySelectorAll('.ftype').forEach((x) => x.classList.toggle('active', x === b)); });
       (t.querySelector('#back') as HTMLElement).onclick = menu;
       (t.querySelector('#start') as HTMLElement).onclick = () => {
         const v = (id: string) => (t.querySelector('#' + id) as HTMLInputElement).value.trim();
         const look = cr.get(), name = v('pname'), farm = v('fname'), fav = v('fav');
-        t.remove(); onNew(name, farm, look, fav);
+        t.remove(); onNew(name, farm, look, fav, farmType, newSlot);
       };
     };
     menu();
