@@ -6,10 +6,10 @@ import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
+const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium-browser', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => p && fs.existsSync(p));
 const out = new URL('./shots/', import.meta.url); fs.mkdirSync(out, { recursive: true });
 const server = await createServer({ server: { port: 5196 }, logLevel: 'error' }); await server.listen();
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new' });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', ...(process.env.CI ? { args: ['--no-sandbox'] } : {}) });
 const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800 });
 const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + '\n' + e.stack));

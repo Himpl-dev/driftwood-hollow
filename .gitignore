@@ -1,3 +1,5 @@
 node_modules
 dist
 tools/shots
+tools/*.log
+saves/

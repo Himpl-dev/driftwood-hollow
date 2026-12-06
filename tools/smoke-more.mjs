@@ -9,10 +9,10 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
+const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium-browser', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => p && fs.existsSync(p));
 const out = new URL('./shots/', import.meta.url); fs.mkdirSync(out, { recursive: true });
 const server = await createServer({ server: { port: 5196 }, logLevel: 'error' }); await server.listen();
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: [...(process.env.CI ? ['--no-sandbox'] : []), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800 });
 const errors = [];
 const watch = (p, tag) => { p.on('pageerror', (e) => errors.push(`${tag} pageerror: ${e.message}\n${(e.stack || '').split('\n').slice(0, 3).join('\n')}`)); p.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errors.push(`${tag} console: ${m.text()}`); }); };
@@ -142,10 +142,10 @@ const proj = await run(async () => {
   for (const p of TW.PROJECTS) for (const [id, n] of p.needs) g.addItem(id, n, true);
   g.interactObj(board);
   const panel = document.querySelector('#panel').innerText.includes('Town Projects');
-  for (let i = 0; i < 3; i++) { [...document.querySelectorAll('#panel button')].filter((b) => b.textContent === 'Donate materials')[0]?.click(); [...document.querySelectorAll('#panel button')].filter((b) => b.textContent === 'Donate coin')[0]?.click(); }
-  return { panel, done: Object.keys(s.town.done) };
+  for (let i = 0; i < TW.PROJECTS.length; i++) { [...document.querySelectorAll('#panel button')].filter((b) => b.textContent === 'Donate materials')[0]?.click(); [...document.querySelectorAll('#panel button')].filter((b) => b.textContent === 'Donate coin')[0]?.click(); }
+  return { panel, done: Object.keys(s.town.done), n: TW.PROJECTS.length };
 });
-check('Town Projects board takes donations and funds all three projects', proj.panel && proj.done.length === 3, proj);
+check('Town Projects board takes donations and funds every project', proj.panel && proj.done.length === proj.n, proj);
 await shot('projects');
 await closeAll();
 await newDay(); await newDay();

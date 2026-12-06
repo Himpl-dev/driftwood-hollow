@@ -335,6 +335,8 @@ export function buildOcean(daySeed: number, s?: any): GameMap {
     m.ellipse(c.x, c.y, rad - 1.5, rad - 2, c.seed === 9005 ? T.Sand : T.Grass);
     islands.push({ idx: -1, cx: c.x, cy: c.y, r: rad + 1, seed: c.seed, name: c.name, chain: true });
   }
+  // Cinder Isle appears on the charts once you've seen the underwater kingdom
+  if (s?.flags?.kingdomSeen) { const vx = 70, vy = 40; m.ellipse(vx, vy, 5.6, 5.2, T.Shallow); m.ellipse(vx, vy, 4, 3.5, T.Sand); islands.push({ idx: -1, cx: vx, cy: vy, r: 5, seed: 9100, name: 'Cinder Isle', chain: true }); }
   const n = r.int(2, 4);
   for (let k = 0; k < n; k++) {
     for (let t = 0; t < 100; t++) {

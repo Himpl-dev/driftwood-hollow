@@ -4,10 +4,20 @@ import { ITEMS, CROPS, MUSEUM_IDS as MUSEUM_ORDER } from '../data/items';
 import type { Obj } from '../world/map';
 import { specialBuilding, drawObjExtra, decorExtra, furnExtra, iconExtra, drawEnemyExtra, shadowOffset } from './art2';
 import { special3, drawObj3, decor3, furn3, drawEnemy3, icon3 } from './art3';
+import { tile4, drawObj4, icon4, drawCreature4, drawCover, drawSeeded, drawHeirloomMark, drawTap } from './art4';
+import { drawObj5, furn5, icon5, drawCreature5 } from './art5';
+import { drawObj6, drawEnemy6, icon6, drawDisease } from './art6';
 
 export type C = CanvasRenderingContext2D;
 export interface Look { skin: string; hair: string; style: string; shirt: string; pants: string; hat?: string; beard?: string; glasses?: boolean; dress?: boolean; eyes?: string; kid?: boolean; }
 export interface Env { season: number; t: number; s: any; night: boolean; frame: number; }
+/** Dynamic seasons: over the last 5 days of a season, more and more trees turn to the next season's colours. */
+export function seasonBlend(s: any): number { return s && s.day >= 24 ? (s.day - 23) / 6 : 0; }
+export function treeSeason(env: Env, o: { x: number; y: number }) {
+  const k = seasonBlend(env.s); if (!k || env.season !== env.s?.season) return env.season;
+  const h = ((o.x * 73856093) ^ (o.y * 19349663)) >>> 0;
+  return (h % 1000) / 1000 < k ? (env.season + 1) % 4 : env.season;
+}
 
 const cache = new Map<string, HTMLCanvasElement>();
 export function mk(w: number, h: number) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }
@@ -142,7 +152,7 @@ function paintTile(c: C, t: number, v: number, season: number, frame: number) {
       R(c, 0, 0, 16, 16, '#5a6a7a'); disc(c, 5, 6, 4, '#6a7a8a'); disc(c, 11, 10, 4, '#4a5a6a'); R(c, 3, 3, 2, 1, '#8a9aaa');
       break;
     default:
-      R(c, 0, 0, 16, 16, '#000');
+      if (!tile4(c, t, v, season)) R(c, 0, 0, 16, 16, '#000');
   }
 }
 
@@ -471,7 +481,7 @@ export function paintFurn(c: C, id: string, W: number, H: number, ox = 0, oy = 0
     }
     case 'museum_bust': R(c, ox + 3, b - 5, 10, 5, '#b0b0b0'); R(c, ox + 5, b - 12, 6, 7, '#e8e8e8'); disc(c, ox + 8, b - 15, 3, '#f0f0f0'); break;
     case 'golden_statue': R(c, ox + 3, b - 4, 10, 4, '#a07010'); R(c, ox + 5, b - 14, 6, 10, '#ffd23a'); disc(c, ox + 8, b - 16, 2, '#ffe060'); R(c, ox + 6, b - 28, 4, 12, '#ffd23a'); R(c, ox + 4, b - 17, 8, 1, '#ffd23a'); break;
-    default: if (!furnExtra(c, id, W, H, ox, oy) && !furn3(c, id, W, H, ox, oy)) R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
+    default: if (!furnExtra(c, id, W, H, ox, oy) && !furn3(c, id, W, H, ox, oy) && !furn5(c, id, W, H, ox, oy)) R(c, ox + 2, b - 12, W - 4, 12, '#a0703a');
   }
 }
 
@@ -537,7 +547,8 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
     case 'tree': {
       const sh = shadowOffset(env);
       if (sh) oval(c, x + 8 + sh.dx, y + 13, Math.round(9 * sh.len), 3, `rgba(10,30,10,${0.22 * sh.a})`);
-      c.drawImage(treeSprite(d.t || 'oak', env.season, (o.x * 7 + o.y * 13) % 3), Math.round(x - 8 + shake), y - 32);
+      c.drawImage(treeSprite(d.t || 'oak', treeSeason(env, o), (o.x * 7 + o.y * 13) % 3), Math.round(x - 8 + shake), y - 32);
+      if (d.tap) drawTap(c, x, y, !!d.tap.ready);
       break;
     }
     case 'stump': oval(c, x + 8, y + 11, 6, 4, '#5e3e22'); R(c, x + 2, y + 6, 12, 6, '#7a5230'); oval(c, x + 8, y + 6, 6, 3, '#c09060'); oval(c, x + 8, y + 6, 3, 1, '#a07040'); break;
@@ -555,7 +566,12 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
       const cd = CROPS[d.crop]; if (!cd) break;
       const ripe = d.grown >= cd.days;
       const stage = ripe ? 3 : Math.min(3, Math.floor((d.grown / cd.days) * 4));
-      c.drawImage(cropSprite(d.crop, stage, ripe, d.dead), x, y - 8);
+      if (d.heirloom && !d.dead) c.drawImage(cropSprite(d.crop, stage, ripe, d.dead), x - 1, y - 10, 18, 18);
+      else c.drawImage(cropSprite(d.crop, stage, ripe, d.dead), x, y - 8);
+      if (d.seeded) drawSeeded(c, x, y, env.t);
+      if (d.heirloom) drawHeirloomMark(c, x, y);
+      if (d.cover) drawCover(c, d.cover, x, y);
+      if (d.disease && !d.dead) drawDisease(c, d.disease, x, y);
       if (ripe && Math.floor(env.t * 2 + o.x) % 6 === 0) R(c, x + 12, y - 6, 2, 2, '#ffffff');
       if (d.fert) { R(c, x + 2, y + 13, 3, 2, '#5a3a1a'); R(c, x + 11, y + 13, 3, 2, '#5a3a1a'); }
       if (!d.dead && cd.best === env.s.season && Math.floor(env.t * 1.5 + o.x * 3 + o.y) % 7 === 0) { R(c, x + 3, y - 2, 1, 3, '#b8ff8a'); R(c, x + 2, y - 1, 3, 1, '#b8ff8a'); }
@@ -648,7 +664,7 @@ export function drawObj(c: C, o: Obj, x: number, y: number, env: Env) {
       break;
     }
     case 'lectern': R(c, x + 6, y + 6, 4, 10, '#6a4020'); R(c, x + 2, y + 2, 12, 6, '#8a5a30'); R(c, x + 3, y + 3, 10, 3, '#f0e8d0'); R(c, x + 4, y + 14, 8, 2, '#4a2a10'); break;
-    default: if (!drawObjExtra(c, o, x, y, env) && !drawObj3(c, o, x, y, env)) R(c, x + 2, y + 2, 12, 12, '#ff00ff');
+    default: if (!drawObjExtra(c, o, x, y, env) && !drawObj3(c, o, x, y, env) && !drawObj4(c, o, x, y, env) && !drawObj5(c, o, x, y, env) && !drawObj6(c, o, x, y, env)) R(c, x + 2, y + 2, 12, 12, '#ff00ff');
   }
 }
 
@@ -804,7 +820,7 @@ export function drawChar(c: C, L: Look, fx: number, fy: number, dir: number, fra
 
 export function drawHeldTool(c: C, tool: string, fx: number, fy: number, dir: number, p: number, lvl: number) {
   // p: 0..1 swing progress
-  const col = ['#8a8a8a', '#d8783a', '#e8e8f0', '#ffd23a'][lvl] || '#8a8a8a';
+  const col = ['#8a8a8a', '#d8783a', '#e8e8f0', '#ffd23a', '#3a2a4a'][lvl] || '#8a8a8a';
   const x = Math.round(fx), y = Math.round(fy) - 12;
   c.save();
   c.translate(x + (dir === 1 ? -5 : dir === 2 ? 5 : 0), y + (dir === 3 ? -4 : 0));
@@ -909,6 +925,7 @@ export function drawCreature(c: C, id: string, fx: number, fy: number, t: number
       disc(c, x, fy2, 3, '#5ae0c0'); disc(c, x, fy2 - 1, 2, '#c0fff0'); R(c, x - 1, fy2 - 1, 1, 1, '#1a3a3a'); R(c, x + 1, fy2 - 1, 1, 1, '#1a3a3a');
       break;
     }
+    default: if (!drawCreature4(c, id, x, y, t)) drawCreature5(c, id, x, y, t);
   }
 }
 
@@ -917,7 +934,7 @@ export function drawEnemy(c: C, type: string, fx: number, fy: number, t: number,
   oval(c, x, y - 1, 5, 1, 'rgba(0,0,0,0.3)');
   const b = Math.round(Math.abs(Math.sin(t * 6)) * 2);
   const tint = (col: string) => (hurt ? '#ffffff' : col);
-  if (drawEnemyExtra(c, type, x, y, t, hurt) || drawEnemy3(c, type, x, y, t, hurt)) return;
+  if (drawEnemyExtra(c, type, x, y, t, hurt) || drawEnemy3(c, type, x, y, t, hurt) || drawEnemy6(c, type, x, y, t, hurt)) return;
   switch (type) {
     case 'puff':
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + t; disc(c, x + Math.round(Math.cos(a) * 4), y - 7 - b + Math.round(Math.sin(a) * 4), 2, tint('#8a8090')); }
@@ -1019,7 +1036,7 @@ function paintIcon(c: C, id: string, lvl: number) {
     case 'gardenlamp': R(c, 7, 6, 2, 9, '#4a4a50'); R(c, 4, 1, 8, 6, '#4a4a50'); R(c, 5, 2, 6, 4, a); R(c, 5, 14, 6, 1, '#4a4a50'); break;
     case 'compost': R(c, 3, 4, 10, 11, '#c8a870'); R(c, 3, 4, 10, 2, '#a08050'); R(c, 4, 7, 8, 7, a); R(c, 6, 9, 2, 2, b); R(c, 9, 11, 2, 1, b); break;
     default: {
-      if (iconExtra(c, d.icon, a, b, id) || icon3(c, d.icon, a, b)) break;
+      if (iconExtra(c, d.icon, a, b, id) || icon3(c, d.icon, a, b) || icon4(c, d.icon, a, b) || icon5(c, d.icon, a, b) || icon6(c, d.icon, a, b)) break;
       const f = d.furn;
       if (f) {
         const W = f.w * 16, H = f.h * 16;

@@ -1,6 +1,7 @@
 // Presentation: scripted cutscenes (camera pans, characters walking in groups, a skip button for every scene)
 // and photo mode.
 import type { Game } from './game';
+import { addToScrapbook } from './present3';
 import { findPath } from './entities';
 import { TS } from '../render/renderer';
 import { NPC_BY_ID } from '../data/npcs';
@@ -217,6 +218,7 @@ export function savePhoto(g: Game) {
   c.filter = 'none'; c.font = 'bold 16px "Trebuchet MS", sans-serif'; c.fillStyle = 'rgba(255,255,255,0.85)'; c.textAlign = 'right';
   c.fillText(`${g.s.farm} · Driftwood Hollow · ${['Spring', 'Summer', 'Autumn', 'Winter'][g.s.season]} ${g.s.day}, Year ${g.s.year}`, out.width - 14, out.height - 14);
   g.s.tally.photos = (g.s.tally.photos || 0) + 1;
+  void addToScrapbook(g, out).then(() => g.ui.toast('📔 Added to your scrapbook (Menu → Scrapbook).'));
   g.audio.sfx('pickup');
   try {
     const a = document.createElement('a'); a.href = out.toDataURL('image/png'); a.download = `driftwood-hollow-${g.s.season}-${g.s.day}-${Date.now() % 100000}.png`; a.click();

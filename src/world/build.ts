@@ -18,7 +18,7 @@ function variegate(m: GameMap, r: RNG, dark = 0) {
   }
 }
 
-function building(m: GameMap, x: number, y: number, w: number, h: number, style: string, to?: string, extra: any = {}) {
+export function building(m: GameMap, x: number, y: number, w: number, h: number, style: string, to?: string, extra: any = {}) {
   const door = { x: x + Math.floor(w / 2), y: y + h - 1 };
   m.add('building', x, y, { w, h, data: { style, door: to ? door : null, to, ...extra } });
   if (to) {
@@ -55,10 +55,10 @@ function rock(m: GameMap, x: number, y: number, ore: string | null = null) {
 }
 
 function lamp(m: GameMap, x: number, y: number) { if (m.free(x, y)) m.add('lamp', x, y); }
-function decor(m: GameMap, d: string, x: number, y: number, w = 1, h = 1, solid = true, extra: any = {}) {
+export function decor(m: GameMap, d: string, x: number, y: number, w = 1, h = 1, solid = true, extra: any = {}) {
   return m.add('decor', x, y, { w, h, solid, data: { d, ...extra } });
 }
-function sign(m: GameMap, x: number, y: number, text: string) { m.add('sign', x, y, { data: { text } }); }
+export function sign(m: GameMap, x: number, y: number, text: string) { m.add('sign', x, y, { data: { text } }); }
 
 // ======================= OUTDOOR MAPS =======================
 
@@ -339,7 +339,7 @@ export function buildMountain(): GameMap {
 
 // ======================= INTERIORS =======================
 
-function room(id: string, name: string, w: number, h: number, floor: number = T.Wood, wall: number = T.Wall): GameMap {
+export function room(id: string, name: string, w: number, h: number, floor: number = T.Wood, wall: number = T.Wall): GameMap {
   const m = new GameMap(id, name, w, h, floor);
   m.outdoor = false; m.area = 'interior';
   m.fill(0, 0, w, 2, wall); m.fill(0, 0, 1, h, wall); m.fill(w - 1, 0, 1, h, wall); m.fill(0, h - 1, w, 1, wall);
@@ -482,7 +482,15 @@ export function buildInterior(id: string, s: any): GameMap | null {
       m = room(id, 'Cellar', 14, 9, T.Stone);
       m.area = 'home';
       decor(m, 'barrel', 1, 2); decor(m, 'barrel', 12, 2); decor(m, 'crate', 12, 6);
+      if (s.mushcaveLvl) { m.set(12, 4, T.Path); m.warp(12, 4, 'mushcave', -1, -1, 3); DOORS.mushcave = { map: 'cellar', x: 11, y: 4 }; m.add('stairs', 12, 3, { data: {} }); }
       m.add('sign', 2, 6, { data: { text: 'THE CELLAR\nCool, dark and perfect for ageing.\nPlace casks here, then fill them with wine, ale, juice, jam or cheese.\nEvery 7 days they gain a quality star.' } });
+      return m;
+    }
+    case 'mushcave': {
+      DOORS.mushcave = { map: 'cellar', x: 11, y: 4 };
+      m = room(id, 'Mushroom Cave', 12, 9, T.MineFloor, T.MineWall);
+      m.area = 'mine'; m.kind = 'normal';
+      m.add('sign', 2, 6, { data: { text: 'THE MUSHROOM CAVE\nDark, damp and smelling wonderfully of earth.\nPlace mushroom logs here (craft them with K). They sprout every 2 days.' } });
       return m;
     }
     case 'house': return buildHouse(s);
@@ -526,7 +534,7 @@ export function buildHouse(s: any): GameMap {
 
 // ======================= FESTIVALS & SEASONAL DECOR =======================
 
-function nearFree(m: GameMap, x: number, y: number, maxR = 4) {
+export function nearFree(m: GameMap, x: number, y: number, maxR = 4) {
   for (let r = 0; r <= maxR; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
     const nx = x + dx, ny = y + dy;
@@ -558,6 +566,10 @@ export function decorateFestival(m: GameMap, f: any) {
   const c = f.center;
   const bunt = (y: number) => { for (let x = c.x - 9; x <= c.x + 9; x += 2) if (m.free(x, y)) decor(m, 'bunting', x, y, 1, 1, false, { fest: f.id }); };
   const ring = (d: string, r: number, n: number, light = false) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; put(m, d, Math.round(c.x + Math.cos(a) * r), Math.round(c.y + Math.sin(a) * r * 0.8), true, light); } };
+  if (String(f.id).startsWith('nightmarket')) {
+    ['nm_creature', 'nm_merfolk', 'nm_mystery'].forEach((shop, i) => { const p = nearFree(m, c.x - 6 + i * 6, c.y - 3, 3); if (p && m.free(p.x, p.y, 2, 1)) m.add('nmstall', p.x, p.y, { w: 2, h: 1, data: { shop, v: i } }); });
+    ring('lanternpost', 8, 8, true);
+  }
   switch (f.id) {
     case 'easter': bunt(c.y - 7); ring('bigegg', 7, 6); break;
     case 'midsummer': put(m, 'bonfire', c.x, c.y, true, true); ring('lanternpost', 6, 8, true); break;
@@ -598,6 +610,33 @@ export function townExtras(m: GameMap, s: any) {
     }
     if (dow === 5) { const p = nearFree(m, 34, 34, 3); if (p && m.free(p.x, p.y, 2, 1)) m.add('stall', p.x, p.y, { w: 2, h: 1, data: {} }); }
     if (s.season === 2 && s.day >= 8 && s.day <= 20) { const p = nearFree(m, 42, 24, 3); if (p) m.add('ballot', p.x, p.y, { data: {} }); }
+    // Briar's farm across the river (east of the bridge)
+    for (let yy = 20; yy <= 28; yy++) for (let xx = 74; xx <= 79; xx++) { const o = m.objAt(xx, yy); if (o && o.kind !== 'building') m.remove(o); if (m.get(xx, yy) === T.Water) m.set(xx, yy, T.Grass); }
+    m.add('briarplot', 75, 21, { w: 4, h: 3, solid: false, data: {} });
+    sign(m, 74, 25, "BRIAR'S FARM\nKeep off the turnips. Especially you, geese.");
+    m.spot('briar', 76, 25); m.spot('briar2', 46, 27);
+    m.spot('fennick', 36, 27); m.spot('hobgarden', 44, 22);
+    const free = (w: number, h: number, x0: number, y0: number) => { for (let r = 0; r < 12; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = x0 + dx, y = y0 + dy; if (m.free(x, y, w, h + 1) && !m.warpAt(x, y)) return { x, y }; } return null; };
+    if (s.life?.movedIn) { const hp = free(5, 3, 56, 40); if (hp) { building(m, hp.x, hp.y, 5, 3, 'cottage3', undefined, { locked: true }); m.spot('marlowe1', hp.x + 1, hp.y + 4); m.spot('marlowe2', hp.x + 3, hp.y + 4); m.spot('marlowe3', hp.x + 5, hp.y + 4); } }
+    const fete = s.life?.fete; if (fete && !fete.done && fete.year === s.year && fete.season === s.season && fete.day === s.day) {
+      decorateFestival(m, { id: 'fete', center: { x: 40, y: 29 } });
+      fete.games.forEach((k: string, i: number) => { const p = free(2, 1, 32 + i * 7, 33); if (p) m.add('fetegame', p.x, p.y, { w: 2, h: 1, data: { game: k, v: i } }); });
+    }
+    const cou = free(1, 1, 44, 21); if (cou) m.add('council', cou.x, cou.y, { data: {} });
+    if (s.life?.trade >= 2 && dow === 5) { const ms = free(2, 1, 30, 30); if (ms) m.add('nmstall', ms.x, ms.y, { w: 2, h: 1, data: { shop: 'merfolk', v: 1 } }); }
+    const cin = free(2, 1, 52, 25); if (cin) m.add('cinema', cin.x, cin.y, { w: 2, h: 1, data: {} });
+    const ns = free(1, 1, 37, 25); if (ns) m.add('newsstand', ns.x, ns.y, { data: {} });
+    if (done('guesthouse')) { const gh = free(5, 3, 28, 44); if (gh) building(m, gh.x, gh.y, 5, 3, 'cottage2', undefined, { guesthouse: true }); }
+  }
+  if (m.id === 'station') { const p = nearFree(m, 22, 6, 4); if (p) m.add('showboard', p.x, p.y, { data: {} }); }
+  if (m.id === 'mountain') {
+    let spot: { x: number; y: number } | null = null;
+    for (let y = 10; y < m.h - 6 && !spot; y++) for (let x = 6; x < m.w - 8 && !spot; x++) if (m.free(x, y, 5, 3) && [0, 1, 2].every((dy) => [0, 1, 2, 3, 4].every((dx) => GRASSY.has(m.get(x + dx, y + dy))))) spot = { x, y };
+    if (spot) {
+      for (let k = 0; k < 6; k++) m.add('fossildig', spot.x + (k % 3) * 2, spot.y + Math.floor(k / 3) * 2, { solid: false, data: { dug: false } });
+      if (m.free(spot.x + 5, spot.y)) sign(m, spot.x + 5, spot.y, 'FOSSIL SITE\nDig carefully with your hoe. One dig per spot per day.\nBring bones to Old Mortimer in the forest tower. — The Museum');
+      m.spot('fossils', spot.x + 1, spot.y + 1);
+    }
   }
   if (m.id === 'beach') {
     if (done('pier')) {

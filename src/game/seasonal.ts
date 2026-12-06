@@ -155,11 +155,15 @@ export function judgeHarvest(g: Game, id: string) {
   const s = g.s;
   const thriving = ITEMS[id].cat === 'crop' && CROPS[id]?.best === s.season;
   const score = g.sellPrice(id) + (thriving ? 60 : 0) + Math.floor(Math.random() * 60);
-  const rivals = [{ who: "Farley's enormous turnip", score: 170 }, { who: "Pippa's perfect strawberries", score: 230 }, { who: "Clem's prize-winning pie", score: 300 }];
+  const briar = 150 + Math.min(100, s.year * 20) + Math.floor(Math.random() * 80);
+  const rivals = [{ who: "Farley's enormous turnip", score: 170 }, { who: "Pippa's perfect strawberries", score: 230 }, { who: "Briar's giant pumpkin", score: briar }, { who: "Clem's prize-winning pie", score: 300 }];
   const rank = 1 + rivals.filter((r) => r.score > score).length;
-  const place = ['1st', '2nd', '3rd', '4th'][rank - 1];
+  const place = ['1st', '2nd', '3rd', '4th', '5th'][rank - 1];
+  // the rival farmer across the river keeps score too
+  if (s.rival) { if (score > briar) { s.rival.wins++; s.rival.pts += 40; g.addPts('briar', 40); } else s.rival.losses++; }
   s.flags[`harvest_y${s.year}`] = place;
-  const prize = rank === 1 ? 2000 : rank === 2 ? 1000 : rank === 3 ? 400 : 100;
+  const prize = Math.round((rank === 1 ? 2000 : rank === 2 ? 1000 : rank === 3 ? 400 : 100) * (s.life?.laws?.includes('festival') ? 1.5 : 1));
+  if (s.rival && score <= briar && rank > 1) g.addGossip('briarwin');
   const m = NPC_BY_ID.bramble;
   g.ui.dialog(m.name, [
     `*adjusts monocle* Hmm. A ${itemName(id)}${thriving ? ', grown in its prime season. Splendid' : ''}. Scoring: ${score} points.`,

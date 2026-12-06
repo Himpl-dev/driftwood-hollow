@@ -3,10 +3,10 @@ import { CROPS, ITEMS } from './items';
 export type Entry =
   | { kind: 'item'; id: string; price: number }
   | { kind: 'upgrade'; tool: string }
-  | { kind: 'build'; what: 'coop' | 'barn' | 'pond' | 'house' | 'greenhouse' | 'minecart' | 'cellar' }
+  | { kind: 'build'; what: 'coop' | 'barn' | 'pond' | 'house' | 'greenhouse' | 'minecart' | 'cellar' | 'mushcave' }
   | { kind: 'animal'; type: string }
   | { kind: 'pet'; type: 'cat' | 'dog' }
-  | { kind: 'unique'; id: 'boat' | 'divegear' | 'backpack' | 'beekit' | 'farmhand'; price: number }
+  | { kind: 'unique'; id: 'boat' | 'divegear' | 'backpack' | 'beekit' | 'farmhand' | 'sub' | 'sanctuary' | 'horse' | 'hull' | 'land_vineyard' | 'land_marsh' | 'land_meadow'; price: number }
   /** Bertram builds an item for you from your materials plus a fee. */
   | { kind: 'make'; id: string; gold: number; mats: [string, number][]; needFlag?: string };
 
@@ -47,6 +47,9 @@ export const BUILDS: Record<string, { name: string; levels: { gold: number; mats
   cellar: { name: 'Cellar', levels: [
     { gold: 10000, mats: [['hardwood', 60], ['stone', 120]], desc: 'Dig a cellar under the farmhouse. Casks down there age wine, ale and cheese into better quality.' },
   ] },
+  mushcave: { name: 'Mushroom Cave', levels: [
+    { gold: 6000, mats: [['hardwood', 40], ['stone', 100]], desc: 'Dig a dark, damp cave off your cellar. Mushroom logs placed there sprout mushrooms every 2 days. (Needs a cellar.)' },
+  ] },
   house: { name: 'Farmhouse', levels: [
     { gold: 0, mats: [], desc: '' },
     { gold: 5000, mats: [['wood', 300]], desc: 'Add a kitchen and more room. Needed before marriage.' },
@@ -64,11 +67,13 @@ export const SHOPS: Record<string, ShopDef> = {
   store: {
     name: 'Larkspur Provisions', keeper: 'pippa', open: 510, close: 1050, greet: "Welcome in! What'll it be?",
     stock: (s) => {
-      const seeds = Object.values(CROPS).filter((c) => c.seasons.includes(s.season) && ITEMS[c.seed].buy > 0).map((c) => item(c.seed));
+      const sub = s.life?.laws?.includes('seeds') ? 0.9 : 1; // the council's seed subsidy
+      const seeds = Object.values(CROPS).filter((c) => c.seasons.includes(s.season) && ITEMS[c.seed].buy > 0).map((c) => item(c.seed, Math.round(ITEMS[c.seed].buy * sub)));
       const e: Entry[] = [...seeds, item('bread'), item('hay', 60), item('bouquet'), item('net')];
       for (const t of ['cherry', 'peach', 'apple', 'orange']) e.push(item(`${t}_sapling`));
       if (s.season === 0 && s.day >= 7 && s.day <= 14) e.push(item('chocolates'));
-      e.push(item('lime'), item(['flower_arch', 'paper_lantern', 'pumpkin_lantern', 'snowman'][s.season]), item('library_lamp'));
+      if (s.greenhouseLvl) for (const x of ['pineapple', 'vanilla', 'edelweiss', 'cloudberry']) e.push(item(x + '_seed'));
+      e.push(item('radio'), item('lime'), item(['flower_arch', 'paper_lantern', 'pumpkin_lantern', 'snowman'][s.season]), item('library_lamp'));
       if (s.invSize < 36) e.push({ kind: 'unique', id: 'backpack', price: 2000 });
       return e;
     },
@@ -79,21 +84,25 @@ export const SHOPS: Record<string, ShopDef> = {
   },
   forge: {
     name: 'Ember Forge', keeper: 'rowan', open: 540, close: 960, greet: 'Need something forged?',
-    stock: () => [{ kind: 'upgrade', tool: 'pick' }, { kind: 'upgrade', tool: 'axe' }, { kind: 'upgrade', tool: 'hoe' }, { kind: 'upgrade', tool: 'can' }, { kind: 'upgrade', tool: 'rod' }, { kind: 'upgrade', tool: 'sword' }, item('copper'), item('iron'), item('gold'), { kind: 'item', id: 'coal', price: 150 }],
+    stock: () => [{ kind: 'upgrade', tool: 'pick' }, { kind: 'upgrade', tool: 'axe' }, { kind: 'upgrade', tool: 'hoe' }, { kind: 'upgrade', tool: 'can' }, { kind: 'upgrade', tool: 'rod' }, { kind: 'upgrade', tool: 'sword' }, item('spade'), item('copper'), item('iron'), item('gold'), { kind: 'item', id: 'coal', price: 150 }],
   },
   carpenter: {
     name: 'Oakhart Builds', keeper: 'bertram', open: 540, close: 1050, greet: 'Building something?',
-    stock: () => [{ kind: 'build', what: 'coop' }, { kind: 'build', what: 'barn' }, { kind: 'build', what: 'pond' }, { kind: 'build', what: 'house' }, { kind: 'build', what: 'greenhouse' }, { kind: 'build', what: 'minecart' }, { kind: 'build', what: 'cellar' }, { kind: 'unique', id: 'farmhand', price: 300 },
+    stock: () => [{ kind: 'build', what: 'coop' }, { kind: 'build', what: 'barn' }, { kind: 'build', what: 'pond' }, { kind: 'build', what: 'house' }, { kind: 'build', what: 'greenhouse' }, { kind: 'build', what: 'minecart' }, { kind: 'build', what: 'cellar' }, { kind: 'build', what: 'mushcave' }, { kind: 'unique', id: 'farmhand', price: 300 },
+      { kind: 'make', id: 'balloon', gold: 10000, mats: [['cloth', 5], ['gold', 10], ['wood', 100]] },
+      { kind: 'make', id: 'weather_station', gold: 3000, mats: [['iron', 5], ['quartz', 3], ['wood', 50]] },
+      { kind: 'unique', id: 'sanctuary', price: 8000 }, item('jukebox'),
+      { kind: 'unique', id: 'land_vineyard', price: 15000 }, { kind: 'unique', id: 'land_marsh', price: 12000 }, { kind: 'unique', id: 'land_meadow', price: 10000 },
       { kind: 'make', id: 'beehive', gold: 1500, mats: [['wood', 60], ['hardwood', 10], ['sap', 20]], needFlag: 'beekeeping' }, item('wood'), item('stone'),
       ...['chair', 'table', 'rug', 'lamp', 'plant', 'bookshelf', 'painting', 'sofa', 'fireplace', 'aquarium', 'piano', 'telescope'].map((f) => item(f))],
   },
   ranch: {
     name: 'Meadowlark Ranch', keeper: 'farley', open: 540, close: 960, greet: 'Lookin\' for animals?',
-    stock: () => [item('hay'), ...Object.keys(ANIMALS).map((t) => ({ kind: 'animal', type: t }) as Entry), { kind: 'pet', type: 'cat' }, { kind: 'pet', type: 'dog' }, item('pail'), item('shears'), { kind: 'unique', id: 'beekit', price: 3000 }],
+    stock: () => [item('hay'), ...Object.keys(ANIMALS).map((t) => ({ kind: 'animal', type: t }) as Entry), { kind: 'pet', type: 'cat' }, { kind: 'pet', type: 'dog' }, item('pail'), item('shears'), { kind: 'unique', id: 'beekit', price: 3000 }, { kind: 'unique', id: 'horse', price: 5000 }],
   },
   boatshop: {
     name: 'Barnacle Bait & Boats', keeper: 'silas', open: 540, close: 1020, greet: 'Arr! Ready for the sea?',
-    stock: () => [{ kind: 'unique', id: 'boat', price: 5000 }, { kind: 'unique', id: 'divegear', price: 2500 }, item('bait'), item('spinner'), item('trap_bobber'), item('locket')],
+    stock: () => [{ kind: 'unique', id: 'boat', price: 5000 }, { kind: 'unique', id: 'divegear', price: 2500 }, item('bait'), item('spinner'), item('trap_bobber'), item('locket'), { kind: 'unique', id: 'sub', price: 25000 }, { kind: 'unique', id: 'hull', price: 15000 }],
   },
   merchant: {
     name: "Fennick's Travelling Cart", keeper: 'fennick', open: 540, close: 1020, greet: 'Rare goods from far-off places! Only on Fridays!',
@@ -110,6 +119,30 @@ export const SHOPS: Record<string, ShopDef> = {
       }
       return picks;
     },
+  },
+  gallery: {
+    name: "Ellis's Gallery", keeper: 'ellis', open: 600, close: 1080, greet: 'Welcome to the gallery! Everything is for sale except my dignity.',
+    stock: () => [item('painting', 350), { kind: 'item', id: 'child_painting', price: 900 }, item('lighthouse_model', 2400), item('museum_bust', 3000)],
+  },
+  fennick: {
+    name: "Fennick's Corner Shop", keeper: 'fennick', open: 540, close: 1020, greet: 'Settled down at last! Same rare goods, every day.',
+    stock: (s) => SHOPS.merchant.stock(s),
+  },
+  merfolk: {
+    name: 'Merfolk Trading Post', keeper: 'silas', open: 540, close: 1020, greet: 'Glub! Fine goods from the deep.',
+    stock: () => [{ kind: 'item', id: 'sea_glass', price: 300 }, { kind: 'item', id: 'kelp_noodles', price: 350 }, { kind: 'item', id: 'coral', price: 200 }, { kind: 'item', id: 'pearl', price: 4000 }, { kind: 'item', id: 'rainbow_shell', price: 900 }],
+  },
+  nm_creature: {
+    name: 'The Creature Stall', keeper: 'isolde', open: 0, close: 2400, greet: '*A Mossling in a tiny apron squeaks a welcome.*',
+    stock: (s) => [{ kind: 'item', id: 'stardust', price: 1200 }, { kind: 'item', id: 'glowmelon_seed', price: 1500 }, { kind: 'item', id: 'starfruit_vine_seed', price: 900 }, { kind: 'item', id: 'moonlit_lantern', price: 1800 }, ...(s.flags?.nmq?.nm_creature ? [{ kind: 'item', id: 'lumi_lamp', price: 3000 } as Entry] : [])],
+  },
+  nm_merfolk: {
+    name: 'The Moonlit Merfolk', keeper: 'isolde', open: 0, close: 2400, greet: '*A merfolk trader waves from a tide pool.*',
+    stock: (s) => [...(s.flags?.nmq?.nm_merfolk ? [{ kind: 'item', id: 'abyss_pearl', price: 9000 } as Entry] : []), { kind: 'item', id: 'sea_glass', price: 280 }, { kind: 'item', id: 'kelp_noodles', price: 320 }, { kind: 'item', id: 'moon_pearl', price: 6000 }, { kind: 'item', id: 'kingdom_pearl', price: 7000 }],
+  },
+  nm_mystery: {
+    name: 'The Mystery Stall', keeper: 'isolde', open: 0, close: 2400, greet: '*A hooded figure. It might be Mortimer. It is definitely Mortimer.*',
+    stock: (s) => { const pool = ['mystery_relic', 'fire_quartz', 'emerald', 'prismatic_shard', 'treasure_map', 'rainbow_shell', 'saffron_seed', 'rice_seed', 'obsidian']; const k = s.season * 7 + s.year; return [...(s.flags?.nmq?.nm_mystery ? [{ kind: 'item', id: 'prismatic_shard', price: 6000 } as Entry] : []), ...[0, 1, 2, 3].map((i) => ({ kind: 'item', id: pool[(k + i * 3) % pool.length], price: [800, 600, 900, 6000, 1500, 900, 400, 300, 200][(k + i * 3) % pool.length] }) as Entry)]; },
   },
   clinic: {
     name: 'Vale Clinic & Herbs', keeper: 'juniper', open: 540, close: 900, greet: 'Feeling alright?',

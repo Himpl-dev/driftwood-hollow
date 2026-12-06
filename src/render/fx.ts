@@ -4,7 +4,8 @@
 import type { Game } from '../game/game';
 import { hash2 } from '../core/rng';
 import { T } from '../world/tiles';
-import { drawChar, R, oval } from './art';
+import { drawChar, R, oval, seasonBlend } from './art';
+import { drawSuitcase } from './art4';
 import { drawSerpent, drawPests, drawCrown, drawMailFlag, drawX } from './art3';
 import { soilAt } from '../game/farm3';
 
@@ -77,6 +78,13 @@ export function extras(g: Game, c: C, list: D[], ox: number, oy: number, x0: num
   }
   for (const cr of g.creatures) if (s.flags['evo_' + cr.id]) list.push({ y: cr.y + 0.5, f: () => drawCrown(c, Math.round(cr.x + ox), Math.round(cr.y + oy) - 20) });
   if (g.serpent && m.kind === 'ocean') { const sp = g.serpent; list.push({ y: sp.y, f: () => drawSerpent(c, sp.x + ox, sp.y + oy, g.time, !!s.flags.serpentFriend) }); }
+  for (const t of g.tourists) list.push({ y: t.y, f: () => { drawChar(c, t.look, t.x + ox, t.y + oy, t.dir, t.frame); drawSuitcase(c, Math.round(t.x + ox) + 4, Math.round(t.y + oy) - 8, t.case); } });
+  // dynamic seasons: frost on late-autumn mornings, blossom drifting in late winter, falling leaves in late summer
+  const k = seasonBlend(s);
+  if (k && m.outdoor && m.kind === 'normal' && !g.settings.perf) {
+    const n = Math.floor(k * 14), col = ['#ffd0e0', '#e8a040', '#f4f8ff', '#ffc0d8'][s.season];
+    for (let i = 0; i < n; i++) { const px = (i * 97 + g.time * (12 + i % 5)) % 400 - 40 + (x0 * 16), py = ((i * 53 + g.time * 18) % 260) + y0 * 16; list.push({ y: 1e9, f: () => R(c, Math.round(px + ox), Math.round(py + oy), 2, 1, col) }); }
+  }
   for (const r of g.coop?.peers || []) {
     if (r.map !== m.id || !r.look) continue;
     list.push({ y: r.y, f: () => {

@@ -48,6 +48,9 @@ export class TitleScene {
   onTrain: (() => void) | null = null;
   private sprite = Object.assign(document.createElement('canvas'), { width: 48, height: 28 });
   private farmer: Look = { skin: '#f0c8a0', hair: '#c04a2a', style: 'pony', shirt: '#3a7ab8', pants: '#4a3a2a', hat: 'straw' };
+  /** Seasonal title screens: with a save, the scene shows your own farmer in your farm's current season, with its decorations. */
+  personal: { look: Look; season: number; farm: string } | null = null;
+  personalise(p: { look: Look; season: number; farm: string } | null) { this.personal = p; if (p) this.farmer = p.look; }
 
   private layout(W: number, H: number) {
     this.W = W; this.H = H; this.buf.width = W; this.buf.height = H;
@@ -78,7 +81,7 @@ export class TitleScene {
     this.t += dt;
     const c = this.c, t = this.t;
     const phase = (t / DAY) % 1;                       // 0 = noon, 0.5 = midnight
-    const season = Math.floor(t / DAY + 0.5) % 4;      // changes at midnight
+    const season = this.personal ? this.personal.season : Math.floor(t / DAY + 0.5) % 4;      // changes at midnight (or fixed to your farm's season)
     const dark = (1 - Math.cos(phase * Math.PI * 2)) / 2;
     const night = Math.max(0, (dark - 0.55) / 0.45);
     const sunset = Math.max(0, 1 - Math.abs(phase - 0.25) / 0.1) + Math.max(0, 1 - Math.abs(phase - 0.75) / 0.1);
@@ -245,6 +248,14 @@ export class TitleScene {
     if (dark > 0.05) { sp.globalCompositeOperation = 'source-atop'; sp.fillStyle = css(NIGHT_TINT, dark * 0.7); sp.fillRect(0, 0, 48, 28); sp.globalCompositeOperation = 'source-over'; }
     c.imageSmoothingEnabled = false;
     c.drawImage(this.sprite, Math.floor(wx) - 17, wy - 14, 24, 14);
+    // your farm's seasonal decorations along the path (personalised title screen)
+    if (this.personal) for (let i = 0; i < 4; i++) {
+      const dx = 8 + i * Math.floor((seaX - 30) / 4), dy = pathY - 6;
+      if (season === 0) { R(dx, dy - 4, 1, 5, '#6a8a3a'); R(dx + 4, dy - 4, 1, 5, '#6a8a3a'); R(dx, dy - 5, 5, 1, '#ff9ad0'); R(dx + 2, dy - 6, 1, 1, '#ffd23a'); }
+      else if (season === 1) { R(dx + 2, dy - 6, 1, 7, '#4a3a2a'); R(dx + 1, dy - 6, 3, 3, dark > 0.4 ? '#ffd080' : '#ff6a4a'); }
+      else if (season === 2) { R(dx, dy - 2, 4, 3, '#f08a2a'); R(dx + 1, dy - 3, 1, 1, '#5a7a2a'); if (dark > 0.4) R(dx + 1, dy - 1, 2, 1, '#ffe06a'); }
+      else { R(dx, dy - 3, 4, 4, '#f8f8ff'); R(dx + 1, dy - 5, 2, 2, '#ffffff'); R(dx + 1, dy - 4, 1, 1, '#1a1a1a'); }
+    }
     // flowers along the bottom
     if (season < 2) for (let x = 3; x < seaX - 10; x += 7) R(x + ((x * 13) % 3), H - 3, 1, 1, ['#ff8ab0', '#ffe060', '#ffffff'][x % 3]);
 
@@ -274,5 +285,5 @@ export class TitleScene {
     ctx.drawImage(this.buf, 0, 0, W * PX, H * PX);
   }
 
-  get season() { return Math.floor(this.t / DAY + 0.5) % 4; }
+  get season() { return this.personal ? this.personal.season : Math.floor(this.t / DAY + 0.5) % 4; }
 }

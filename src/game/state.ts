@@ -55,6 +55,17 @@ export interface SaveState {
   achievements: Record<string, number>;
   /** Running counts for achievements. */
   tally: Record<string, number>;
+  /** Batch 4 systems. */
+  mushcaveLvl: number;
+  rep: { score: number; tier: number; parts: Record<string, number> };
+  life: Record<string, any>;
+  rival: { pts: number; wins: number; losses: number; friend: boolean };
+  herald: { week: number; title: string; html: string }[];
+  reviews: { name: string; stars: number; text: string; day: number }[];
+  codex: Record<string, { seen: number; killed: number; calmed: number }>;
+  logbook: { day: number; boat: string }[];
+  constellations: string[];
+  gen: number;
 }
 
 /** Bring older saves up to date with new fields. */
@@ -73,6 +84,12 @@ export function migrate(s: SaveState) {
   s.town = s.town || { given: {}, done: {} };
   s.mail = s.mail || []; s.treasure = s.treasure || null; s.event = s.event || null;
   s.achievements = s.achievements || {}; s.tally = s.tally || {};
+  s.mushcaveLvl = s.mushcaveLvl || 0;
+  s.rep = s.rep || { score: 0, tier: 0, parts: {} };
+  s.life = s.life || {}; s.rival = s.rival || { pts: 0, wins: 0, losses: 0, friend: false };
+  s.herald = s.herald || []; s.reviews = s.reviews || []; s.codex = s.codex || {}; s.logbook = s.logbook || [];
+  s.constellations = s.constellations || []; s.gen = s.gen || 1; s.creatures = s.creatures || {}; s.bin = s.bin || []; s.furniture = s.furniture || []; s.flags = s.flags || {};
+  for (const a of s.animals || []) (a as any).traits = (a as any).traits || [];
   if (s.flags.water !== undefined && s.flags.water > 20 + (s.tools.can || 0) * 10) s.flags.water = 20 + (s.tools.can || 0) * 10;
   return s;
 }
@@ -111,7 +128,7 @@ export function newState(name: string, farm: string, look: Look, farmType = 'sta
     recipes: ['fried_egg', 'baked_potato', 'salad'], museum: [],
     stories: {}, gossip: [], children: [], fishCaught: {}, pins: [], saveSlot: slot,
     cellarLvl: 0, town: { given: {}, done: {} }, mail: [], treasure: null, event: null, achievements: {}, tally: {},
-  } as SaveState);
+  } as unknown as SaveState);
 }
 
 // ======================= SAVE SLOTS =======================

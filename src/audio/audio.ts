@@ -70,13 +70,15 @@ export class Audio {
 
   override: string | null = null;
   /** A short theme for a villager, generated from their name: used during heart events and story scenes. */
+  /** Extra instrument layers (0-3) and festival crowd murmur, set by the game each music update. */
+  layers = 0; crowd = false;
   villagerTheme(id: string) {
     if (!this.ctx) return;
     let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const scales = ['major', 'lydian', 'mixo', 'dorian', 'penta'];
     const progs = [[0, 4, 5, 3], [0, 3, 4, 0], [0, 5, 3, 4], [0, 1, 0, 4], [0, 3, 1, 4]];
     const envs: Env[] = ['bell', 'pluck', 'soft', 'marimba'];
-    THEMES['npc:' + id] = { bpm: 70 + (h % 30), root: 55 + (h % 10), scale: scales[h % scales.length], prog: progs[(h >> 3) % progs.length], lead: (h >> 5) % 2 ? 'sine' : 'triangle', env: envs[(h >> 7) % envs.length], leadVol: 0.18, bass: 'sine', bassVol: 0.15, padVol: 0.07, density: 0.55, swing: ((h >> 9) % 3) * 0.06 };
+    THEMES['npc:' + id] = { bpm: 70 + (h % 30), root: 55 + (h % 10), scale: scales[h % scales.length], prog: progs[(h >>> 3) % progs.length], lead: (h >>> 5) % 2 ? 'sine' : 'triangle', env: envs[(h >>> 7) % envs.length], leadVol: 0.18, bass: 'sine', bassVol: 0.15, padVol: 0.07, density: 0.55, swing: ((h >>> 9) % 3) * 0.06 };
     this.override = 'npc:' + id;
     this.setArea(this.override, false, false);
   }
@@ -198,6 +200,11 @@ export class Audio {
         if (s % 2 === 1) this.noiseHit(t0, 0.035, 6000, 0.05);
         if (s === 0 || s === 4) this.noiseHit(t0, 0.06, 140, 0.12, 'lowpass');
       }
+      // dynamic layers: more instruments join as your friendships, farm and town grow (see present4)
+      if (this.layers >= 1 && s % 4 === 2) this.voice(t0, this.degToMidi(chord + 2, 0), eighth * 2, 'triangle', th.leadVol * 0.35, 'soft');
+      if (this.layers >= 2 && s % 2 === 1) this.noiseHit(t0, 0.018, 9000, 0.03);
+      if (this.layers >= 3 && n !== null && n !== undefined && s % 4 === 0) this.voice(t0 + eighth, this.degToMidi(n + 4, (th.octave || 0) + 1), eighth, 'sine', th.leadVol * 0.3, 'bell');
+      if (this.crowd && this.rng.next() < 0.35) { const f = 300 + this.rng.next() * 500; this.noiseHit(t0, 0.03 + this.rng.next() * 0.03, f, 0.18, 'bandpass'); }
       if (th.extra?.includes('sleigh')) { this.noiseHit(t0, s % 2 ? 0.02 : 0.035, 8000, 0.08); if (s % 4 === 2) this.voice(t0, 96, 0.05, 'sine', 0.03, 'bell'); }
       this.nextTime += eighth;
       this.step++;

@@ -1,0 +1,68 @@
+# Runs on every push and pull request: type-check, balance tests (with the report posted as the job summary),
+# the production build, every headless smoke test in Chrome, old-save loading, an accessibility audit and a
+# draw-time budget.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Balance tests
+        run: node tools/balance.mjs
+      - name: Post the balance report
+        if: always()
+        run: cat tools/balance-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Build
+        run: npm run build
+      - name: Find Chrome
+        run: echo "CHROME_PATH=$(which google-chrome || which chromium || which chromium-browser)" >> "$GITHUB_ENV"
+      - name: Smoke tests
+        run: |
+          set -o pipefail
+          status=0
+          for t in smoke smoke-seasons smoke-arrival smoke-plus smoke-more smoke-next smoke-five smoke-six; do
+            echo "::group::$t"
+            node tools/$t.mjs 2>&1 | tee "tools/$t.log" || status=1
+            if grep -q '^FAIL' "tools/$t.log"; then status=1; fi
+            echo "::endgroup::"
+            { echo "### $t"; grep -E '^(PASS|FAIL)|passed' "tools/$t.log" || true; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $status
+      - name: Old saves still load
+        if: always()
+        shell: bash
+        run: node tools/migrate-test.mjs 2>&1 | tee tools/migrate.log
+      - name: Accessibility audit
+        if: always()
+        shell: bash
+        run: node tools/a11y.mjs 2>&1 | tee tools/a11y.log
+      - name: Performance budget
+        if: always()
+        shell: bash
+        run: |
+          node tools/perf.mjs 2>&1 | tee tools/perf.log
+          { echo "### Draw times"; grep -E '^(PASS|FAIL)' tools/perf.log || true; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: |
+            tools/shots/
+            tools/*.log
+            tools/balance-report.md

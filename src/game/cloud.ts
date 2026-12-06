@@ -13,7 +13,7 @@ async function kvGet(k: string): Promise<any> { try { const db = await idb(); re
 async function kvSet(k: string, v: any) { try { const db = await idb(); await new Promise((res) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(v, k); tx.oncomplete = () => res(null); tx.onerror = () => res(null); }); } catch {} }
 
 export const fileSupported = () => typeof (window as any).showSaveFilePicker === 'function';
-export const cloud = { linked: false, name: '', needsPermission: false, lastSync: '', url: '' };
+export const cloud = { linked: false, name: '', needsPermission: false, lastSync: '', url: '', backupDir: '' };
 
 export async function initCloud(g: Game) {
   cloud.url = g.settings.syncUrl || '';
@@ -57,3 +57,61 @@ export async function pull(): Promise<SaveState | null> {
   return null;
 }
 export async function hasCloud() { return !!(await kvGet('handle')) || !!cloud.url; }
+
+// ======================= DAILY BACKUPS =======================
+// Every time the game saves, a copy is kept for that in-game day (newest 7 days per save slot), in this browser's
+// IndexedDB and, if you link one, in a backup folder your cloud drive syncs. "Restore yesterday" brings one back.
+export const KEEP_DAYS = 7;
+export interface Backup { key: string; slot: number; name: string; farm: string; abs: number; label: string; when: string; save: SaveState; }
+const absOf = (s: SaveState) => (s.year - 1) * 112 + s.season * 28 + s.day;
+const labelOf = (s: SaveState) => `${['Spring', 'Summer', 'Autumn', 'Winter'][s.season]} ${s.day}, Year ${s.year}`;
+export const dirSupported = () => typeof (window as any).showDirectoryPicker === 'function';
+export async function listBackups(slot?: number): Promise<Backup[]> {
+  const all: Backup[] = (await kvGet('backups')) || [];
+  return all.filter((b) => slot === undefined || b.slot === slot).sort((a, b) => b.abs - a.abs);
+}
+export async function backup(s: SaveState) {
+  if (!s || s.saveSlot === 0) return;
+  const slot = s.saveSlot || 1, abs = absOf(s);
+  const key = `${slot}:${s.name}:${abs}`;
+  let all: Backup[] = (await kvGet('backups')) || [];
+  all = all.filter((b) => b.key !== key);
+  all.push({ key, slot, name: s.name, farm: s.farm, abs, label: labelOf(s), when: new Date().toISOString(), save: JSON.parse(JSON.stringify(s)) });
+  const mine = all.filter((b) => b.slot === slot && b.name === s.name).sort((a, b) => b.abs - a.abs);
+  const drop = new Set(mine.slice(KEEP_DAYS).map((b) => b.key));
+  all = all.filter((b) => !drop.has(b.key));
+  await kvSet('backups', all);
+  await backupToFolder(s, drop);
+}
+async function backupToFolder(s: SaveState, dropKeys: Set<string>) {
+  const dir = await kvGet('backupDir'); if (!dir) return;
+  try {
+    if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') { cloud.needsPermission = true; return; }
+    const base = `driftwood-${s.name.replace(/\W+/g, '_')}-slot${s.saveSlot || 1}`;
+    const f = await dir.getFileHandle(`${base}-day${String(absOf(s)).padStart(4, '0')}.json`, { create: true });
+    const w = await f.createWritable(); await w.write(JSON.stringify(s)); await w.close();
+    // prune: keep the newest 7 for this farm
+    const names: string[] = [];
+    for await (const [name] of dir.entries()) if (name.startsWith(base + '-day')) names.push(name);
+    names.sort().reverse();
+    for (const n of names.slice(KEEP_DAYS)) await dir.removeEntry(n);
+    void dropKeys;
+    cloud.lastSync = new Date().toLocaleTimeString();
+  } catch {}
+}
+export async function linkBackupFolder(g: Game) {
+  if (!dirSupported()) { g.ui.toast("This browser can't link folders. Backups are still kept in the browser."); return; }
+  try {
+    const dir = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
+    await kvSet('backupDir', dir); cloud.backupDir = dir.name;
+    await backupToFolder(g.s, new Set()); g.ui.toast(`☁️ Daily backups will be kept in "${dir.name}" (the last ${KEEP_DAYS} days).`);
+  } catch (e) { if ((e as Error).name !== 'AbortError') g.ui.toast("Couldn't link that folder."); }
+}
+export async function unlinkBackupFolder() { await kvSet('backupDir', null); cloud.backupDir = ''; }
+/** The newest backup from an earlier in-game day than the current save. */
+export async function yesterday(s: SaveState): Promise<Backup | null> {
+  const list = (await listBackups(s.saveSlot || 1)).filter((b) => b.name === s.name && b.abs < absOf(s));
+  return list[0] || null;
+}
+void (async () => { try { const d = await kvGet('backupDir'); if (d) cloud.backupDir = d.name; } catch {} })();
+SAVE_HOOKS.push((s) => { void backup(s); });

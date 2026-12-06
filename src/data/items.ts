@@ -245,7 +245,7 @@ it('wild_honey', 'Wild Honey', 'animal', 0, 100, 'jar', '#e8b030', '#c08010');
 it('sunbell_honey', 'Sunbell Honey', 'animal', 0, 180, 'jar', '#ffd23a', '#e89a20');
 it('moonpetal_honey', 'Moonpetal Honey', 'animal', 0, 240, 'jar', '#c8c8ff', '#8a8ae0');
 const art2 = (id: string, name: string, sell: number, icon: string, c: string, c2: string, energy = 0) => it(id, name, 'animal', 0, sell, icon, c, c2, energy ? { energy, desc: 'Artisan goods. Sell for a good price or give as a gift.' } : { desc: 'Artisan goods. Sell for a good price or give as a gift.' });
-art2('jam', 'Fruit Jam', 190, 'jar', '#c02a4a', '#f0d8d8', 40);
+art2('jam', 'Fruit Jam', 240, 'jar', '#c02a4a', '#f0d8d8', 40);
 art2('pickles', 'Pickles', 170, 'jar', '#6aa040', '#e0f0c8', 30);
 art2('wine', 'Wine', 420, 'bottle', '#8a1a3a', '#5a0a2a');
 art2('beer', 'Pale Ale', 200, 'bottle', '#e0a030', '#ffffff', 20);
@@ -305,7 +305,14 @@ export const QUALITY_COL = ['', '#c8d0d8', '#ffd23a', '#c06aff'];
 export const GIFT_UNIVERSAL_LOVE = ['stardust', 'pearl', 'rainbow_shell', 'glowmelon', 'glow_sorbet', 'golden_mask', 'moon_pearl', 'prismatic_shard'];
 export const GIFT_UNIVERSAL_HATE = ['sock', 'driftwood', 'clay', 'coal', 'seaweed'];
 
-export function itemName(id: string) { return ITEMS[id]?.name ?? id; }
+/** Item names go through the active language (set by i18n). Seeds are "<crop> Seeds" and translate as a pattern. */
+let nameHook: (s: string) => string = (s) => s;
+export function setNameHook(f: (s: string) => string) { nameHook = f; }
+export function itemName(id: string) {
+  const n = ITEMS[id]?.name; if (!n) return id;
+  if (n.endsWith(' Seeds') && ITEMS[id].crop) { const base = nameHook(n.slice(0, -6)), pat = nameHook('{x} Seeds'); return pat.replace('{x}', base); }
+  return nameHook(n);
+}
 
 // ======================= Hybrids, soil, pests, orchards, automation, decorations, adventure =======================
 // Hybrid crops: never sold, only found when two parent crops grow side by side.
@@ -341,3 +348,80 @@ furn('founders_compass', "Founder's Compass", 0, 'compass', '#c0a060', '#5ad0ff'
 furn('child_painting', "Your Child's Painting", 0, 'painting', '#f8f0e0', '#5ab0e0', 1, 1, false);
 furn('library_lamp', 'Reading Lamp', 1200, 'readlamp', '#e0c060', '#4a6a3a', 1, 1, true, true);
 for (const id of ['trophy_shelf', 'founders_compass', 'child_painting']) ITEMS[id].sell = 0;
+
+// ======================= Batch 4: weatherproofing, seed saving, irrigation, mushrooms & syrup, sky, sea, fossils =======================
+mach('cold_frame', 'Cold Frame', '', 'coldframe', '#c8e8f0', '#8a6a3a', 'Use on a planted crop. Shields it from frost snaps, and it keeps growing a little in the cold.');
+mach('shade_cloth', 'Shade Cloth', '', 'shadecloth', '#3a5a3a', '#c8b080', 'Use on a planted crop. Shields it from heatwaves, and shaded crops often come out better quality.');
+for (const id of ['cold_frame', 'shade_cloth']) delete ITEMS[id].place;
+it('spade', 'Channel Spade', 'tool', 1500, 0, 'spade', '#9aa0a8', '#7a5230', { tool: 'spade', desc: 'Digs irrigation ditches on your farm. Start beside the pond or river and dig outwards: every tilled tile next to a ditch connected to water is watered each morning. Use on a ditch to fill it in.' });
+mach('mushroom_log', 'Mushroom Log', 'mushlog', 'mushlog', '#7a5230', '#d8c0a0', 'Place in your Mushroom Cave (under the cellar). Grows mushrooms every 2 days, sometimes chanterelles or a truffle.');
+it('tapper', 'Tapper', 'craft', 0, 40, 'tapper', '#9aa0a8', '#c08a3a', { desc: 'Use on a tree on your farm. Collects syrup: every 2 days in early spring (days 1–14), every 5 days in summer and autumn. Trees rest in winter.' });
+it('maple_syrup', 'Tree Syrup', 'animal', 0, 200, 'bottle', '#b8701a', '#e8b060', { energy: 40, desc: 'Sweet, dark syrup from your own trees.' });
+it('truffle', 'Truffle', 'forage', 0, 625, 'mushroom', '#5a3a2a', '#3a2418', { desc: 'A knobbly, wonderful-smelling fungus. Worth a fortune.' });
+it('truffle_oil', 'Truffle Oil', 'animal', 0, 1065, 'bottle', '#e8d070', '#5a3a2a', { desc: 'Rare and extravagant.' });
+it('cloud_cotton', 'Cloud Cotton', 'forage', 0, 220, 'wool', '#ffffff', '#c8d8f0', { desc: 'Fluffy stuff that grows on the sky islands. Weaves into very light cloth.' });
+it('sky_plum', 'Sky Plum', 'forage', 0, 300, 'round', '#a07ae0', '#5ac0a0', { energy: 60, desc: 'Fruit from the floating islands. It tastes like a sunny morning.' });
+crop('starfruit_vine', 'Skyvine', [0, 1, 2], 1, 10, 0, 520, 'berry', '#ffe070', '#7ab0ff', 4);
+it('balloon', 'Hot-Air Balloon', 'special', 0, 0, 'balloonico', '#e04a3a', '#ffd23a', { desc: 'Your own balloon! It waits beside your house. On clear days it can reach the sky islands.' });
+it('kingdom_pearl', 'Kingdom Pearl', 'forage', 0, 3000, 'pearl', '#9affe8', '#3ac0b0', { desc: 'A gift from the merfolk of the underwater kingdom. It hums a lullaby.' });
+furn('tide_crown', 'Tide Crown', 0, 'crown', '#3ac0b0', '#ffd23a', 1, 1, true, true);
+furn('fossil_skeleton', 'Model Skeleton', 0, 'bones', '#f0e8d0', '#a09070', 2, 1);
+furn('lumi_lamp', 'Lumiwing Lamp', 0, 'jar', '#c8d8ff', '#9affe8', 1, 1, true, true);
+furn('county_rosette', 'County Fair Rosette', 0, 'ribbon', '#e04a3a', '#ffd23a', 1, 1, false);
+furn('logbook', "Lighthouse Logbook", 0, 'book', '#3a5a8a', '#f0e8d0', 1, 1, false);
+for (const id of ['tide_crown', 'fossil_skeleton', 'lumi_lamp', 'county_rosette', 'logbook']) ITEMS[id].sell = 0;
+export const FOSSIL_PARTS = ['fossil_skull', 'fossil_jaw', 'fossil_spine', 'fossil_ribs', 'fossil_leg', 'fossil_tail'];
+const fossilNames = ['Fossil Skull', 'Fossil Jaw', 'Fossil Spine', 'Fossil Ribs', 'Fossil Leg', 'Fossil Tail'];
+FOSSIL_PARTS.forEach((id, i) => it(id, fossilNames[i], 'artifact', 0, 300, 'bone', '#e8dcc0', '#a09070', { desc: 'Part of a long-extinct creature, dug up at the mountain fossil site. Bring all six to Mortimer.' }));
+FRUITS.add('sky_plum'); FRUITS.add('starfruit_vine');
+
+// ======================= Batch 5: bees & weather, hydroponics, worms, tours, pen pals, the deep, the volcano, sky fishing =======================
+mach('weather_station', 'Weather Station', 'wstation', 'wstation', '#c8d0d8', '#5ab0e0', 'Place on your farm. Shows a 3-day forecast (weather, frost and heatwaves) so you can cover crops in time.');
+mach('grow_tank', 'Grow Tank', 'growtank', 'growtank', '#5ab0e0', '#6ac04a', 'Place in your Mushroom Cave. Plant leafy seeds in it to grow them in any season. Fed by your irrigation ditches, or water it with the can.');
+mach('worm_bin', 'Worm Bin', 'wormbin', 'wormbin', '#7a5230', '#e08aa0', 'Place on your farm. Feed it fiber, weeds and scraps; the worms turn them into compost and bait.');
+mach('tour_sign', 'Tour Signpost', 'toursign', 'toursign', '#a0703a', '#f0e8d0', 'Place along a route on your farm. Guests on farm tours stop at each signpost and review what they see nearby.');
+it('lava_board', 'Lava Board', 'special', 0, 0, 'lavaboard', '#2a2a30', '#ff6a2a', { desc: 'A slab of obsidian with a fire quartz keel. Carry it to surf across lava on Cinder Isle.' });
+it('obsidian', 'Obsidian', 'resource', 0, 60, 'gem', '#2a2030', '#6a5a8a', { desc: 'Glassy volcanic rock from Cinder Isle.' });
+it('sea_glass', 'Sea Glass', 'forage', 0, 120, 'gem', '#9affe8', '#5ab0a0', { desc: 'Frosted glass, polished by the merfolk. They trade it for land goods.' });
+it('kelp_noodles', 'Kelp Noodles', 'food', 0, 160, 'bowl', '#3a8a5a', '#e8f0d0', { energy: 90, desc: 'A merfolk delicacy. Slurpy.' });
+crop('saffron', 'Saffron', [2], 2, 7, 0, 300, 'flower', '#a05ae0', '#ff6a2a');
+crop('rice', 'Rice', [1], 1, 8, 0, 90, 'wheat', '#f0ecd8', '#8ac06a');
+it('saffron_rice', 'Saffron Rice', 'food', 0, 420, 'bowl', '#ffc03a', '#f8f0d8', { energy: 150, hp: 40, desc: 'A pen-pal recipe from far away.' });
+fish('anglerfish', 'Anglerfish', 900, '#3a3a5a', '#ffe060', ['trench'], ALL, 360, 1560, 80, 4);
+fish('lanternfish', 'Lanternfish', 300, '#2a3a6a', '#9affe8', ['trench'], ALL, 360, 1560, 55, 10);
+fish('ghost_squid', 'Ghost Squid', 1200, '#e8e8ff', '#a0a0e0', ['trench'], ALL, 360, 1560, 88, 2);
+fish('cloud_carp', 'Cloud Carp', 260, '#f4f8ff', '#9cc8f0', ['sky'], ALL, 360, 1560, 45, 10);
+fish('sky_eel', 'Sky Eel', 520, '#ffe070', '#7ab0ff', ['sky'], ALL, 360, 1560, 70, 4);
+furn('jukebox', 'Jukebox', 2500, 'jukebox', '#c04a3a', '#ffd23a', 1, 1, true, true);
+furn('radio', 'Wireless Radio', 600, 'radio', '#8a5a30', '#f0e8d0', 1, 1);
+furn('star_globe', 'Star Globe', 0, 'globe', '#3a3a7a', '#fff4a0', 1, 1, true, true);
+furn('moonlit_lantern', 'Moonlit Lantern', 1800, 'jar', '#c8d8ff', '#ffe9a0', 1, 1, true, true);
+furn('golden_kite', 'Golden Kite', 0, 'kite', '#ffd23a', '#e04a3a', 1, 1, false);
+furn('coop_plaque', 'Cooperative Plaque', 0, 'painting', '#a0703a', '#ffd23a', 1, 1, false);
+for (const id of ['star_globe', 'golden_kite', 'coop_plaque']) ITEMS[id].sell = 0;
+FRUITS.add('saffron');
+
+// ======================= Batch 6: diseases, greenhouse zones, land, horses, the abyss, lava caves, diaries =======================
+it('herbal_spray', 'Herbal Spray', 'craft', 0, 30, 'bottle', '#7ac06a', '#e8f0d0', { desc: 'Use on a diseased crop to cure rust, mildew or blight. Cured crops resist disease for the rest of the season.' });
+/** Exotic crops grow only in a greenhouse bed set to the right climate zone. */
+export const EXOTIC: Record<string, 'tropical' | 'temperate' | 'alpine'> = { pineapple: 'tropical', vanilla: 'tropical', edelweiss: 'alpine', cloudberry: 'alpine' };
+crop('pineapple', 'Pineapple', [], 1, 12, 400, 600, 'round', '#f0c030', '#4a9a3a', 7);
+crop('vanilla', 'Vanilla', [], 1, 10, 350, 420, 'long', '#3a2a1a', '#f0e8c0');
+crop('edelweiss', 'Edelweiss', [], 3, 7, 250, 280, 'flower', '#f8f8f0', '#8aa08a');
+crop('cloudberry', 'Cloudberry', [], 3, 9, 300, 140, 'berry', '#f0a040', '#8aa060', 3);
+for (const [id, zone] of Object.entries(EXOTIC)) ITEMS[id + '_seed'].desc = `Exotic: grows only in a greenhouse bed set to ${zone === 'tropical' ? 'Tropical' : 'Alpine'} (use the climate panel in the greenhouse). ${CROPS[id].days} days.${CROPS[id].regrow ? ` Regrows every ${CROPS[id].regrow} days.` : ''}`;
+crop('grape', 'Grapes', [1, 2], 2, 10, 120, 80, 'berry', '#7a3a8a', '#4a8a3a', 3);
+FRUITS.add('pineapple'); FRUITS.add('cloudberry'); FRUITS.add('grape');
+fish('magma_eel', 'Magma Eel', 1100, '#ff6a2a', '#3a1a1a', ['lava'], ALL, 360, 1560, 85, 4);
+fish('ember_koi', 'Ember Koi', 700, '#ffb03a', '#e04a2a', ['lava'], ALL, 360, 1560, 65, 8);
+it('horse_whistle', 'Horse Whistle', 'special', 0, 0, 'whistle', '#c0c0c8', '#8a5a30', { desc: 'Use it outdoors to call your horse and ride (much faster). Use it again to get off.' });
+it('diary_page', "Dunmore's Diary Page", 'special', 0, 0, 'letterico', '#e8d8a8', '#5a3a20', { desc: 'A page from Grandpa Dunmore\'s old diary. Read it from the Journal.' });
+it('parcel', 'Sky Parcel', 'special', 0, 0, 'box', '#c8a070', '#5ab0e0', { desc: 'A parcel for a sky-island mailbox.' });
+it('abyss_pearl', 'Abyssal Pearl', 'forage', 0, 5000, 'pearl', '#3a3a7a', '#9affe8', { desc: 'Black as the deep and warm to the touch.' });
+furn('dunmore_watch', "Dunmore's Pocket Watch", 0, 'clock', '#d0a040', '#f0e8d0', 1, 1, false);
+furn('mayor_sash', "Mayor's Sash", 0, 'ribbon', '#c04a3a', '#ffd23a', 1, 1, false);
+furn('post_cap', "Sky Postmaster's Cap", 0, 'hat', '#3a6aaa', '#ffd23a', 1, 1, false);
+furn('abyssal_crown', 'Abyssal Crown', 0, 'crown', '#2a2a5a', '#9affe8', 1, 1, true, true);
+furn('show_cup', 'Show Circuit Cup', 0, 'trophy', '#c8d0d8', '#3a6aaa', 1, 1);
+furn('gallop_trophy', 'Midsummer Gallop Trophy', 0, 'trophy', '#ffd23a', '#7a5230', 1, 1);
+for (const id of ['dunmore_watch', 'mayor_sash', 'post_cap', 'abyssal_crown', 'show_cup', 'gallop_trophy']) ITEMS[id].sell = 0;

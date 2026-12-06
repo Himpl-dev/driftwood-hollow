@@ -5,6 +5,7 @@ import { T, FISHABLE } from '../world/tiles';
 import { RNG } from '../core/rng';
 import { TS } from '../render/renderer';
 import { soilMatch } from './farm3';
+import { zoneBlocked } from './farm6';
 
 // ======================= QUALITY =======================
 /** Roll a harvest quality from compost, watering streak and whether the crop is in its thriving season. */
@@ -37,7 +38,7 @@ export function growCrops(g: Game, m: GameMap, rainToday: boolean, seasonChange:
     const cd = CROPS[o.data.crop];
     const wet = m.watered.has(m.i(o.x, o.y)) || (rainToday && !gh);
     o.data.streak = wet ? (o.data.streak || 0) + 1 : 0;
-    if (o.data.pest) continue; // pests stop a crop growing until they're picked off or eaten
+    if (o.data.pest || o.data.disease || zoneBlocked(g, m, o)) continue; // pests and disease stop a crop growing; exotic crops need the right climate
     if (wet && o.data.grown < cd.days) {
       const thriving = !gh && cd.best === s.season;
       const struggling = !gh && !thriving && cd.seasons.includes(s.season) && Math.random() < 0.25;
@@ -71,7 +72,8 @@ export function overnightFarmObjects(g: Game, maps: GameMap[], lines: string[]) 
         d.ready = flavour;
       }
     } else if (o.kind === 'machine' && d.input) {
-      d.days--; if (d.days <= 0 && !d.done) { d.done = true; goods++; }
+      d.days -= s.creatures.cinderling && Math.random() < (s.flags.evo_cinderling ? 0.5 : 0.25) ? 2 : 1; // the Cinderling keeps machines toasty
+      if (d.days <= 0 && !d.done) { d.done = true; goods++; }
     }
   }
   if (fruit) lines.push(`🍎 Your fruit trees grew ${fruit} fruit.`);

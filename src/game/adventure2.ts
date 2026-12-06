@@ -217,6 +217,9 @@ export const EVOS: Record<string, { name: string; riddle: string; needs: [string
   starfinch: { name: 'Starcrown Finch', riddle: '"Light that fell from the sky, and light that flies by night."', needs: [['stardust', 5], ['firefly', 3]], perk: 'Crops sell for 40% more instead of 25%.' },
   sprite: { name: 'Isle Queen Sprite', riddle: '"Something that glows, something that shines like the moon, and something of every colour."', needs: [['glowmelon', 1], ['moon_pearl', 1], ['prismatic_shard', 1]], perk: 'Double harvest chance rises from 20% to 35%.' },
 };
+// later creatures evolve too (added with the Cinder Isle and star-chart updates)
+EVOS.lumiwing = { name: 'Starlit Lumiwing', riddle: '"Draw the Wanderer in three different winters, then bring me three specks of the sky."', needs: [['stardust', 3]], perk: 'The quality boost doubles (10% to 20%).', check: (g) => Object.keys(g.s.flags).filter((k) => /^wanderer_\d+$/.test(k) && g.s.flags[k]).length >= 3 && g.has('stardust', 3), take: (g) => g.removeItem('stardust', 3) };
+EVOS.cinderling = { name: 'Magma Cinderling', riddle: '"Ten pieces of the mountain\'s glass, and a fish that swims in fire."', needs: [['obsidian', 10], ['magma_eel', 1]], perk: 'Machines finish early 50% of the time instead of 25%.' };
 export function openCreatureJournal(g: Game) {
   const s = g.s;
   const body = g.ui.openPanel('creatures', '✨ Creature Journal');

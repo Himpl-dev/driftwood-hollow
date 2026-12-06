@@ -8,6 +8,7 @@ import { hash2 } from '../core/rng';
 import { T } from '../world/tiles';
 import { ITEMS } from '../data/items';
 import * as FX from './fx';
+import { drawHorse } from './art6';
 
 export const TS = 16;
 const EDGE_DX = [0, 1, 0, -1], EDGE_DY = [-1, 0, 1, 0];
@@ -28,6 +29,8 @@ function groundClass(t: number): string {
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   light: HTMLCanvasElement; lctx: CanvasRenderingContext2D;
+  /** Render resolution (performance mode draws at half size and lets the browser scale it up). */
+  res = 1;
   scale = 3; vw = 0; vh = 0; camX = 0; camY = 0; camT: { x: number; y: number } | null = null;
   rain: { x: number; y: number; s: number }[] = [];
 
@@ -40,9 +43,9 @@ export class Renderer {
     for (let i = 0; i < 160; i++) this.rain.push({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.6 });
   }
   resize() {
-    const dpr = 1;
+    const dpr = this.res;
     this.cv.width = Math.floor(window.innerWidth * dpr); this.cv.height = Math.floor(window.innerHeight * dpr);
-    this.scale = Math.max(2, Math.round(window.innerWidth / (TS * 26)));
+    this.scale = Math.max(1, Math.round((window.innerWidth * dpr) / (TS * 26)));
     this.vw = Math.ceil(this.cv.width / this.scale); this.vh = Math.ceil(this.cv.height / this.scale);
     this.light.width = this.vw; this.light.height = this.vh;
   }
@@ -89,7 +92,7 @@ export class Renderer {
   }
 
   screenToTile(sx: number, sy: number) {
-    return { x: Math.floor((sx / this.scale + this.camX) / TS), y: Math.floor((sy / this.scale + this.camY) / TS) };
+    return { x: Math.floor((sx * this.res / this.scale + this.camX) / TS), y: Math.floor((sy * this.res / this.scale + this.camY) / TS) };
   }
 
   darkness(g: Game): { a: number; col: string } {
@@ -111,7 +114,7 @@ export class Renderer {
     const c = this.ctx, m = g.map, s = g.s, p = g.player;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.imageSmoothingEnabled = false;
-    c.fillStyle = m.kind === 'mine' ? '#120c0a' : m.kind === 'ocean' || m.kind === 'island' ? '#2459a8' : '#1a1420';
+    c.fillStyle = m.kind === 'mine' ? '#120c0a' : m.kind === 'ocean' || m.kind === 'island' ? '#2459a8' : m.id.startsWith('sky:') ? '#9cc8f0' : '#1a1420';
     c.fillRect(0, 0, this.cv.width, this.cv.height);
     c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
 
@@ -197,11 +200,13 @@ export class Renderer {
             if (Math.floor(g.time * 2) % 3 === 0) disc(c, Math.round(p.x + ox) + 4, Math.round(p.y + oy + bob) - 28 - (g.time * 20) % 10, 1, 'rgba(220,245,255,0.8)');
             return;
           }
+          if (s.flags.riding && m.kind === 'normal') { drawHorse(c, p.x + ox, p.y + oy + 2, p.dir, p.frame, s.flags.horse?.coat); c.save(); c.translate(0, -8); }
           const sw = p.toolT > 0 ? 1 - p.toolT / p.toolDur : 0;
           if (p.toolT > 0 && p.dir === 3) drawHeldTool(c, p.toolKind, p.x + ox, p.y + oy, p.dir, sw, s.tools[p.toolKind] || 0);
           drawChar(c, s.look, p.x + ox, p.y + oy, p.dir, p.frame, sw);
           if (p.toolT > 0 && p.dir !== 3) drawHeldTool(c, p.toolKind, p.x + ox, p.y + oy, p.dir, sw, s.tools[p.toolKind] || 0);
           const held = s.inv[s.slot];
+          if (s.flags.riding && m.kind === 'normal') c.restore();
           if (held && g.canHoldUp(held.id) && p.toolT <= 0) { const it = ITEMS[held.id]; if (it) { c.drawImage(g.iconCanvas(held.id), Math.round(p.x + ox) - 6, Math.round(p.y + oy) - 38, 12, 12); } }
         },
       });
@@ -325,7 +330,8 @@ export class Renderer {
         }
       }
     }
-    FX.sky(g, c, ox, oy, this.vw, this.vh, dt);
+    if (!g.settings.perf) FX.sky(g, c, ox, oy, this.vw, this.vh, dt);
+    else if (g.particles.length > 60) g.particles.splice(0, g.particles.length - 60);
     if (m.kind === 'dive') {
       c.fillStyle = 'rgba(160,220,255,0.06)';
       for (let i = 0; i < 6; i++) { const x = ((i * 97 + g.time * 8) % (this.vw + 60)) - 30; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 20, 0); c.lineTo(x - 30, this.vh); c.lineTo(x - 50, this.vh); c.fill(); }

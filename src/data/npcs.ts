@@ -460,6 +460,8 @@ export const CREATURE_HINTS: Record<string, string> = {
   emberbeetle: "Old Hob says something cold lives really deep in the mines. Floor twenty! It wants something warm. Fire quartz? He wouldn't tell me the rest.",
   starfinch: "There's an empty silver nest on the mountain peak. It hums at night. I think it wants stardust! Three is a magic number, right?",
   sprite: "Goldie says sometimes on the outer islands there are glowing stones in a square. When they're all lit up, something sparkly comes out!",
+  cinderling: "Silas says there's a smoking island far out at sea that only shows on the charts once you've seen the kingdom. Something warm lives in the crater. It likes fire quartz. LOTS of it.",
+  lumiwing: "Mortimer says the stars are a join-the-dots book. Look through a telescope at night and draw ALL the pictures with stardust. Something lives up there!",
 };
 
 export const CREATURES: Record<string, { name: string; perk: string }> = {
@@ -468,4 +470,6 @@ export const CREATURES: Record<string, { name: string; perk: string }> = {
   emberbeetle: { name: 'Emberbeetle', perk: 'Warms the soil: crops no longer wither when seasons change.' },
   starfinch: { name: 'Starfinch', perk: 'Its song makes crops gleam: crops sell for 25% more.' },
   sprite: { name: 'Isle Sprite', perk: 'Fertile magic: harvests sometimes yield double.' },
+  cinderling: { name: 'Cinderling', perk: 'Keeps your machines toasty: kegs, jars and presses sometimes finish a day early.' },
+  lumiwing: { name: 'Lumiwing', perk: 'Starlight on the leaves: harvests are more often silver, gold or iridium quality.' },
 };

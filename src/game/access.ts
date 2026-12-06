@@ -5,6 +5,7 @@ import { STORIES, runScene } from './stories';
 import type { Story } from './stories';
 import { hearts } from './state';
 import { addStrings } from './i18n';
+import { MOD_MAPS } from '../world/build5';
 
 // ======================= KEY & BUTTON BINDINGS =======================
 export const ACTIONS: { id: string; label: string; key: string; pad?: number }[] = [
@@ -93,6 +94,7 @@ export function applyMods(): string[] {
       for (const v of mod.villagers || []) if (!NPC_BY_ID[v.id]) { NPCS.push(v); NPC_BY_ID[v.id] = v; }
       for (const [id, lines] of Object.entries(mod.dialogue || {})) NPC_BY_ID[id]?.lines[0].push(...(lines as string[]));
       for (const [l, table] of Object.entries(mod.lang || {})) addStrings(l, table as Record<string, string>);
+      for (const mp of mod.maps || []) if (mp?.id && Array.isArray(mp.tiles) && !MOD_MAPS.some((x) => x.id === mp.id)) MOD_MAPS.push(mp);
       for (const q of mod.quests || []) if (!STORIES.some((s) => s.id === 'mod_' + q.id)) STORIES.push(modQuest(q));
       (mod.events || []).forEach((ev: any, i: number) => MOD_EVENTS.push({ key: `modev_${(mod.name || 'mod').replace(/W+/g, '')}_${i}`, ev }));
       log.push(`Loaded mod: ${mod.name || 'Untitled'}`);

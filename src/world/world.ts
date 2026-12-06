@@ -4,13 +4,16 @@ import { RNG } from '../core/rng';
 import { buildStation, buildTown, buildFarm, buildBeach, buildForest, buildMountain, buildInterior, seasonalDecor, decorateFestival, addMerchantCart, townExtras, DOORS } from './build';
 import { buildMine, buildIsland, buildOcean, buildDive, CHAIN_SEEDS } from './procgen';
 import { festivalOn } from '../data/calendar';
+import { buildKingdom, buildSky } from './build4';
+import { buildTrench, buildVolcano, VOLCANO_SEED, MOD_MAPS, buildModMap, addModDoors, addSanctuary } from './build5';
+import { buildLand, ensureLandGates, buildLavaCave, buildAbyss, placeDiaryPage } from './build6';
 
 const GRASSY = new Set<number>([T.Grass, T.Grass2, T.DarkGrass, T.Flower]);
 const OUTDOOR = ['station', 'town', 'beach', 'forest', 'mountain'];
 
 /** Maps whose changes are kept between days (and in the save file). */
 export function isPersistent(id: string) {
-  if (id === 'greenhouse' || id === 'cellar') return true;
+  if (id === 'greenhouse' || id === 'cellar' || id === 'mushcave' || id === 'kingdom' || id.startsWith('land_')) return true;
   const m = /^island:(\d+)$/.exec(id);
   return !!m && CHAIN_SEEDS.includes(+m[1]);
 }
@@ -26,6 +29,7 @@ export class World {
       farm.restore(this.s.farmMap);
       this.ensureFarmStructures(farm);
     }
+    ensureLandGates(farm, this.s);
     this.maps.set('farm', farm);
     this.buildOutdoors();
   }
@@ -52,6 +56,7 @@ export class World {
       if (fest && fest.map === id) decorateFestival(m, fest);
       if (id === 'station' && dow === 4) addMerchantCart(m);
       townExtras(m, this.s);
+      addModDoors(m); addSanctuary(m, this.s); placeDiaryPage(m, this.s);
       // make sure every villager standing spot is walkable (no tree or bush on it)
       for (const sp of Object.values(m.spots)) { const o = m.objAt(sp.x, sp.y); if (o && o.kind !== 'building' && o.kind !== 'sign') m.remove(o); }
       this.maps.set(id, m);
@@ -117,9 +122,16 @@ export class World {
     if (m) return m;
     const [kind, a, b] = id.split(':');
     if (kind === 'mine') m = buildMine(+a, this.daySeed(), this.s);
-    else if (kind === 'island') m = buildIsland(a, +a, this.s);
+    else if (kind === 'island') m = +a === VOLCANO_SEED ? buildVolcano(this.s) : buildIsland(a, +a, this.s);
+    else if (kind === 'trench') m = buildTrench(+a);
+    else if (id.startsWith('land_')) m = buildLand(id.slice(5), this.s);
+    else if (id === 'lavacave') m = buildLavaCave();
+    else if (id === 'abyss') m = buildAbyss(this.s);
+    else if (MOD_MAPS.some((x) => x.id === id)) m = buildModMap(MOD_MAPS.find((x) => x.id === id));
     else if (kind === 'ocean') m = buildOcean(this.daySeed(), this.s);
     else if (kind === 'dive') m = buildDive(a, +b, a.startsWith('i'));
+    else if (kind === 'kingdom') m = buildKingdom();
+    else if (kind === 'sky') m = buildSky(+a, this.s);
     else m = buildInterior(id, this.s)!;
     if (!m) throw new Error('Unknown map ' + id);
     if (isPersistent(id) && this.s.persist?.[id]) m.restore(this.s.persist[id]);
@@ -138,7 +150,7 @@ export class World {
   /** Force an interior (house, coop, barn) to be rebuilt next time it's visited. */
   invalidate(id: string) { this.maps.delete(id); }
   dropDynamic() {
-    for (const id of [...this.maps.keys()]) if (/^(mine|dive):/.test(id)) this.maps.delete(id);
+    for (const id of [...this.maps.keys()]) if (/^(mine|dive|sky|trench):/.test(id)) this.maps.delete(id);
   }
 
   spot(ref: string): { map: string; x: number; y: number } | null {

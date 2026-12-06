@@ -238,7 +238,7 @@ const DECOR_SEASON: Record<string, number> = { flower_arch: 0, paper_lantern: 1,
 export function visitorToday(g: Game): string | null {
   const s = g.s, dow = (s.day - 1) % 7;
   if (dow < 5 || g.s.flags.intro) return null;
-  const pool = NPCS.filter((n) => !n.id.startsWith('child_') && n.id !== 'gus' && !n.days && s.rel[n.id]?.met && hearts(s.rel[n.id].pts) >= 3 && !s.rel[n.id].married);
+  const pool = NPCS.filter((n) => !n.id.startsWith('child_') && n.id !== 'gus' && !n.days && !((n as any).newcomer && !s.life?.movedIn) && s.rel[n.id]?.met && hearts(s.rel[n.id].pts) >= 3 && !s.rel[n.id].married);
   if (!pool.length) return null;
   return pool[(absDay(s) * 7 + s.seed) % pool.length].id;
 }

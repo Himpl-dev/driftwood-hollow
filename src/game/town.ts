@@ -8,6 +8,7 @@ import { hearts, absDay } from './state';
 import { itemIconURL } from '../render/art';
 import { el, esc } from './ui';
 import * as ST from './stories';
+import { playerElection, standOption } from './town5';
 
 const dow = (g: Game) => (g.s.day - 1) % 7;
 
@@ -16,6 +17,7 @@ export interface Project { id: string; name: string; icon: string; gold: number;
 export const PROJECTS: Project[] = [
   { id: 'pier', name: 'Rebuild the Old Pier', icon: '⚓', gold: 5000, needs: [['wood', 300], ['iron', 20], ['coal', 10]], desc: 'A long fishing pier on the west beach. Deeper water means rarer fish (and the odd treasure map). Goldie fishes there at weekends.' },
   { id: 'library', name: 'Open a Library', icon: '📚', gold: 8000, needs: [['hardwood', 80], ['stone', 150], ['cloth', 3]], desc: 'Turn the empty cottage south of the square into a library full of local lore. Hazel runs story hour on Saturdays.' },
+  { id: 'guesthouse', name: 'Build a Guest House', icon: '🏨', gold: 6000, needs: [['wood', 200], ['hardwood', 40], ['cloth', 2]], desc: 'A cosy guest house by the square. Tourists stay overnight (paying you a share), visit your farm and leave reviews in the Herald.' },
   { id: 'bandstand', name: 'Restore the Bandstand', icon: '🎺', gold: 4000, needs: [['wood', 150], ['copper', 30], ['gold', 5]], desc: 'A bandstand in the square. Desmond plays every Sunday evening and the town turns out to listen.' },
 ];
 /** A project is finished (and built into the map) once its completion day has arrived. */
@@ -91,7 +93,7 @@ export function openStall(g: Game) {
     const gd = el('div', 'grid');
     for (let i = 0; i < n; i++) {
       const st = arr[i]; const d = el('div', 'slot');
-      if (st) { const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id); d.appendChild(img); if (st.n > 1) d.appendChild(el('span', 'n', String(st.n))); if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`); d.title = itemName(st.id); }
+      if (st) { const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id); d.appendChild(img); if (st.n > 1) d.appendChild(el('span', 'n', String(st.n))); if (st.q) d.appendChild(el('span', 'qstar', ['', '◆', '★', '✿'][st.q])).setAttribute('style', `color:${QUALITY_COL[st.q]}`); d.title = itemName(st.id); }
       d.onclick = () => click(i); gd.appendChild(d);
     }
     return gd;
@@ -116,7 +118,7 @@ function runMarket(g: Game) {
   const s = g.s, stall: any[] = (g as any).stallItems;
   const lvl = PRICE[s.flags.stallPrice ?? 1];
   const met = NPCS.filter((n) => s.rel[n.id]?.met && !n.id.startsWith('child_'));
-  let customers = Math.min(9, 3 + stall.reduce((a, st) => a + Math.min(3, st.n), 0));
+  let customers = Math.min(12, 3 + stall.reduce((a, st) => a + Math.min(3, st.n), 0) + (s.season === 1 || (s.rep?.tier || 0) >= 2 ? 3 : 0) + ((s.life?.briarCoop ?? -1) >= 3 ? 2 : 0)); // summer tourists browse too, and the cooperative brings regulars
   let sold = 0, earned = 0;
   const finish = () => {
     for (const st of stall) if (st.n > 0) g.addItem(st.id, st.n, true, st.q || 0);
@@ -133,7 +135,7 @@ function runMarket(g: Game) {
     const who = met.length && Math.random() < 0.8 ? met[Math.floor(Math.random() * met.length)] : null;
     const name = who ? who.name : 'A tourist';
     const base = g.sellPrice(st.id, st.q || 0);
-    const ask = Math.max(1, Math.round(base * lvl.k));
+    const ask = Math.max(1, Math.round(base * lvl.k * (s.life?.laws?.includes('market') ? 1.1 : 1)));
     const haggle = Math.round(ask * 1.25);
     const loves = who && (who.loves.includes(st.id) || who.likes.includes(st.id));
     const lines = loves ? [`[happy] Ooh! ${QUALITY_NAME[st.q || 0] ? QUALITY_NAME[st.q] + ' ' : ''}${itemName(st.id)}! My favourite! How much?`] : [`How much for the ${itemName(st.id).toLowerCase()}?`];
@@ -267,6 +269,7 @@ export function ballot(g: Game) {
   g.ui.dialog('Ballot Box', [`🗳️ DRIFTWOOD HOLLOW MAYORAL ELECTION, Year ${s.year}`, `MAYOR BRAMBLE (sitting mayor) promises: ${pb.text}.\nMARJORIE BRAMBLE (his wife) promises: ${pm.text}.`, 'Who gets your vote?'], { choices: [
     { label: 'Vote for Mayor Bramble', fn: () => vote(g, 'bramble') },
     { label: 'Vote for Marjorie', fn: () => vote(g, 'marjorie') },
+    ...[standOption(g)].filter(Boolean) as any[],
     { label: 'Not yet' },
   ] });
 }
@@ -286,6 +289,7 @@ export function campaignLine(g: Game, id: string): string | null {
 /** Morning of Autumn 21: count the votes. */
 export function electionMorning(g: Game, lines: string[]) {
   const s = g.s;
+  if (playerElection(g, lines)) return;
   if (!(s.season === 2 && s.day === 21) || s.flags.electionYear === s.year) return;
   s.flags.electionYear = s.year;
   const score = (who: string) => (s.flags.voted === s.year && s.flags.voteFor === who ? 45 : 0) + hearts(s.rel[who]?.pts || 0) * 3 + Math.random() * 25 + (who === 'marjorie' ? 5 : 0);

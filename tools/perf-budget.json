@@ -1,0 +1,21 @@
+{
+  "farm": 2,
+  "town": 2,
+  "beach": 2,
+  "forest": 2.7,
+  "mountain": 2,
+  "station": 2,
+  "house": 2,
+  "greenhouse": 2,
+  "mine:5": 3.5,
+  "mine:35": 3.4,
+  "ocean": 3.9,
+  "island:9100": 3.5,
+  "kingdom": 2.5,
+  "trench:1": 2,
+  "sky:1": 2,
+  "land_vineyard": 2,
+  "land_meadow": 2,
+  "lavacave": 3.9,
+  "abyss": 2.1
+}

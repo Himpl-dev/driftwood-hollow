@@ -22,6 +22,21 @@ import * as CO from './coop';
 import * as CL from './cloud';
 import * as TW from './town';
 import * as PR from './present';
+import * as PR2 from './present2';
+import * as F4 from './farm4';
+import * as TW3 from './town3';
+import * as AD3 from './adventure3';
+import * as TECH from './tech';
+import { HELP } from '../i18n/content';
+import { HELP2 } from '../i18n/content2';
+import * as PR3 from './present3';
+import * as F5 from './farm5';
+import * as TW4 from './town4';
+import * as TECH2 from './tech2';
+import * as PR4 from './present4';
+import * as AD5 from './adventure5';
+import * as TW5 from './town5';
+import * as TECH3 from './tech3';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HINT = 'WASD move · Space/Click use · E/Right-click interact · G gift · I bag · M map · C calendar · K craft · J journal · R friends · H help · P photo · Esc menu';
@@ -32,7 +47,7 @@ export function el(tag: string, cls = '', html = ''): HTMLElement { const e = do
 export function esc(s: string) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
 export interface Choice { label: string; fn?: () => void; disabled?: boolean; }
-interface DialogOpts { face?: { look: Look; key: string }; portrait?: string; choices?: Choice[]; onClose?: () => void; hearts?: number; sub?: string; }
+interface DialogOpts { face?: { look: Look; key: string }; portrait?: string; choices?: Choice[]; onClose?: () => void; hearts?: number; sub?: string; closeup?: boolean; }
 
 export class UI {
   root = document.getElementById('ui')!;
@@ -116,7 +131,7 @@ export class UI {
       if (st) {
         const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id, ITEMS[st.id]?.tool ? s.tools[ITEMS[st.id].tool!] || 0 : 0); d.appendChild(img);
         if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
-        if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
+        if (st.q) d.appendChild(el('span', 'qstar', PR3.qualityMark(st.q))).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
         if (st.id === 'can') {
           // water gauge on the watering can
           const cap = 20 + (s.tools.can || 0) * 10, w = s.flags.water ?? cap;
@@ -139,7 +154,7 @@ export class UI {
   pageExpr: Expr[] = []; face: { look: Look; key: string } | null = null;
   dialog(speaker: string, text: string | string[], opts: DialogOpts = {}) {
     this.speaker = speaker;
-    const raw = (Array.isArray(text) ? text : [text]).map((t) => this.g.fill(t));
+    const raw = (Array.isArray(text) ? text : [text]).map((x) => this.g.fill(t(x)));
     this.pageExpr = raw.map((t) => exprFor(t));
     this.pages = raw.map((t) => t.replace(/^\[(happy|sad|surprised|blush|angry|neutral)\]\s*/, ''));
     // speakers who are villagers get a portrait whose expression follows each line
@@ -149,6 +164,10 @@ export class UI {
     this.dialogEl.classList.remove('hidden');
     this.renderDialog();
     if (npc) this.g.emoteFor(npc.id, this.pageExpr[0]);
+    if (npc && opts.closeup) PR2.showCloseup(this.g, npc.look, npc.id); else PR2.hideCloseup();
+    if (npc && this.g.settings.speech) PR2.speakFirst(this.g, npc.id, this.pages[0]);
+    PR2.announce(`${speaker ? speaker + ': ' : ''}${this.pages[0] || ''}`);
+    PR4.festSpeak(this.g, speaker, this.pages[0] || '');
   }
   private renderDialog() {
     const o = this.dopts;
@@ -157,10 +176,11 @@ export class UI {
     const full = this.shown >= txt.length;
     let h = '';
     const portrait = this.face ? portraitURL(this.face.look, this.face.key, this.pageExpr[this.page] || 'neutral') : o.portrait === '_' ? undefined : o.portrait;
-    if (portrait) h += `<div class="portrait"><img src="${portrait}"><div class="who">${esc(this.speaker)}</div>${o.hearts !== undefined ? `<div class="hearts">${'♥'.repeat(o.hearts)}<span style="color:#c9b08a">${'♥'.repeat(Math.max(0, 10 - o.hearts))}</span></div>` : ''}${o.sub ? `<div style="font-size:11px;opacity:.7">${esc(o.sub)}</div>` : ''}</div>`;
+    if (portrait) h += `<div class="portrait"><img src="${portrait}"><div class="who">${esc(this.speaker)}</div>${o.hearts !== undefined ? `<div class="hearts">${'♥'.repeat(o.hearts)}<span style="color:#c9b08a">${'♥'.repeat(Math.max(0, 10 - o.hearts))}</span></div>` : ''}${o.sub ? `<div style="font-size:11px;opacity:.7">${esc(t(o.sub))}</div>` : ''}</div>`;
     h += `<div style="flex:1">${!portrait && this.speaker ? `<div style="font-weight:bold;margin-bottom:4px">${esc(this.speaker)}</div>` : ''}<div class="text">${esc(txt.slice(0, Math.floor(this.shown)))}</div><div class="choices"></div></div>`;
     if (!(last && o.choices && full)) h += `<div class="more">${full ? t('▼ click / space') : ''}</div>`;
     this.dialogEl.innerHTML = h;
+    PR3.mountPortrait(this.g);
     if (last && full && o.choices) {
       const box = this.dialogEl.querySelector('.choices')!;
       o.choices.forEach((c, i) => {
@@ -182,7 +202,7 @@ export class UI {
   advance() {
     const txt = this.pages[this.page] || '';
     if (this.shown < txt.length) { this.shown = txt.length; this.renderDialog(); return; }
-    if (this.page < this.pages.length - 1) { this.page++; this.shown = 0; this.renderDialog(); if (this.face) this.g.emoteFor(this.face.key, this.pageExpr[this.page]); return; }
+    if (this.page < this.pages.length - 1) { this.page++; this.shown = 0; this.renderDialog(); PR4.festSpeak(this.g, this.speaker, this.pages[this.page] || ''); if (this.face) this.g.emoteFor(this.face.key, this.pageExpr[this.page]); return; }
     if (this.dopts.choices) return;
     this.dialogEl.classList.add('hidden');
     const cb = this.dopts.onClose; this.dopts = {};
@@ -245,7 +265,8 @@ export class UI {
   openPanel(kind: string, title: string) {
     this.panelKind = kind;
     this.panelEl.classList.remove('hidden');
-    this.panelEl.innerHTML = `<h2><span>${esc(title)}</span><span class="close">✕</span></h2><div class="tabs"></div><div class="body"></div>`;
+    this.panelEl.innerHTML = `<h2><span>${esc(title)}</span><span class="close" role="button" tabindex="0" aria-label="Close">✕</span></h2><div class="tabs"></div><div class="body"></div>`;
+    this.panelEl.setAttribute('role', 'dialog'); this.panelEl.setAttribute('aria-label', title.replace(/^[^\p{L}\p{N}]+/u, '').trim() || title);
     (this.panelEl.querySelector('.close') as HTMLElement).onclick = () => this.closePanel();
     return this.panelEl.querySelector('.body') as HTMLElement;
   }
@@ -441,7 +462,7 @@ export class UI {
       row.insertBefore(inp, row.lastChild); body.appendChild(row);
     };
     const pct = (v: number) => `${Math.round(v * 100)}%`;
-    const lr = el('div', 'shoprow'); lr.innerHTML = '<div class="nm">' + t('🌐 Language') + '<small>Menus and interface text. Story dialogue is still in English.</small></div>';
+    const lr = el('div', 'shoprow'); lr.innerHTML = '<div class="nm">' + t('🌐 Language') + '<small>Español and Français cover menus, items, everyday villager lines, heart events, letters and help. Deutsch and 日本語 cover menus, items, introductions, gift reactions and help.</small></div>';
     const ls = document.createElement('select'); ls.className = 'btn'; ls.id = 'langsel';
     for (const [k, nm] of LANGS) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if (getLang() === k) o.selected = true; ls.appendChild(o); }
     ls.onchange = () => { st.lang = ls.value; setLang(ls.value); g.applySettings(); this.hint.textContent = t(HINT); this.openSettings(); };
@@ -465,6 +486,20 @@ export class UI {
     sel.onchange = () => { st.vision = sel.value; g.applySettings(); };
     vr.appendChild(sel); body.appendChild(vr);
     toggle(t('🌿 Relaxed mode'), !!st.relaxed, (v) => (st.relaxed = v), 'No energy drain, no fainting at 2am or in the mines. Just farming and friends.');
+    toggle('🔤 ' + t('Readable font'), !!st.readable, (v) => (st.readable = v), 'A clearer font with wider letter and word spacing, easier for dyslexic readers.');
+    toggle('🗣️ ' + t('Spoken first line'), !!st.speech, (v) => (st.speech = v), "Villagers say the first line of each conversation out loud (your device's speech voices, or a voice-pack mod).");
+    const oh = el('div', 'shoprow'); oh.innerHTML = '<div class="nm">✋ ' + t('One-handed controls') + '<small>Mouse only: click a far tile to walk there, right-click to interact. Left hand: every action on keys around WASD (Q use, E interact, X bag, Z map...), hotbar on the wheel.</small></div>';
+    const ohs = document.createElement('select'); ohs.className = 'btn'; ohs.setAttribute('aria-label', 'One-handed controls');
+    for (const [k, nm] of [['off', 'Off'], ['mouse', 'Mouse only'], ['left', 'Left hand (keyboard)']]) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if ((st.oneHand || 'off') === k) o.selected = true; ohs.appendChild(o); }
+    ohs.onchange = () => { const v = ohs.value as any; if (v === 'left') st.keys = { ...PR2.LEFT_HAND }; else if (st.oneHand === 'left') st.keys = {}; st.oneHand = v; g.applySettings(); this.openSettings(); };
+    oh.appendChild(ohs); body.appendChild(oh);
+    toggle('🎙️ ' + t('Voiced festivals'), st.festVoice !== false, (v) => (st.festVoice = v), 'Crowd chatter at festivals, and the host\'s speeches read aloud (the dialogue box is the subtitle).');
+    slider('🔎 ' + t('Dialogue text size'), st.dialogueScale || 1, 0.9, 1.8, 0.05, pct, (v) => (st.dialogueScale = v));
+    { const lr2 = el('div', 'shoprow'); lr2.innerHTML = '<div class="nm">↕️ ' + t('Dialogue line spacing') + '<small>More space between lines can make reading easier.</small></div>'; const ls2 = document.createElement('select'); ls2.className = 'btn'; ls2.setAttribute('aria-label', 'Dialogue line spacing'); for (const [k, nm] of [['normal', 'Normal'], ['relaxed', 'Relaxed'], ['wide', 'Wide']]) { const o = document.createElement('option'); o.value = k; o.textContent = nm; if ((st.lineSpacing || 'normal') === k) o.selected = true; ls2.appendChild(o); } ls2.onchange = () => { st.lineSpacing = ls2.value; g.applySettings(); }; lr2.appendChild(ls2); body.appendChild(lr2); }
+    toggle('📈 ' + t('Frame-time overlay'), !!st.perfOverlay, (v) => (st.perfOverlay = v), 'Shows how long each frame takes to draw (the budget is 8ms).');
+    toggle('🙂 ' + t('Animated portraits'), st.animPortraits !== false, (v) => (st.animPortraits = v), 'Portraits blink and talk in every conversation. Turn off for less motion.');
+    { const tb = el('button', 'btn', '🌍 ' + t('Translation editor')) as HTMLButtonElement; tb.onclick = () => TECH2.openTranslator(g); body.appendChild(tb); }
+    toggle('⚡ ' + t('Performance mode'), !!st.perf, (v) => (st.perf = v), 'Renders at half resolution with fewer effects. For older phones and laptops.');
     body.appendChild(el('h3', '', '⌨️ Keys & 🎮 controller buttons'));
     body.appendChild(el('div', '', '<small>Click a key or button, then press the new one. Arrow keys always move.</small>'));
     const grid = el('div', 'bindgrid');
@@ -510,6 +545,18 @@ export class UI {
     uin.onchange = () => { st.syncUrl = uin.value.trim(); cs.url = st.syncUrl; g.applySettings(); this.toast(st.syncUrl ? 'Sync URL saved. Your farm uploads there every time it saves.' : 'Sync URL cleared.'); };
     ur.appendChild(uin); cr.appendChild(ur);
     body.appendChild(cr);
+    // daily backups
+    body.appendChild(el('h3', '', '🗂️ Daily backups'));
+    const bk = el('div', 'note', `<small>Every night the game keeps a copy of your farm for that day: the last ${CL.KEEP_DAYS} days, in this browser${cs.backupDir ? ` and in your folder <b>${esc(cs.backupDir)}</b>` : ''}. Link a folder your cloud drive syncs to keep them off this device too.</small><div id="bklist"><small>Loading…</small></div>`);
+    const brow = el('div'); brow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px';
+    const ry = el('button', 'btn', '⏪ ' + t('Restore yesterday')) as HTMLButtonElement; ry.id = 'restoreyest';
+    ry.onclick = async () => { const b = await CL.yesterday(g.s); if (!b) { this.toast('No backup from an earlier day yet.'); return; } this.dialog('', `Go back to ${b.label}? Today's progress since then will be lost.`, { choices: [{ label: 'Restore it', fn: () => { writeSlot(g.s.saveSlot || 1, { ...b.save, saveSlot: g.s.saveSlot || 1 }); location.reload(); } }, { label: 'Cancel' }] }); };
+    const lf = el('button', 'btn', cs.backupDir ? '📁 Change backup folder' : '📁 Link a backup folder') as HTMLButtonElement; lf.disabled = !CL.dirSupported();
+    lf.onclick = () => { CL.linkBackupFolder(g).then(() => this.openSettings()); };
+    brow.append(ry, lf);
+    if (cs.backupDir) { const ub = el('button', 'btn', 'Unlink folder') as HTMLButtonElement; ub.onclick = () => { CL.unlinkBackupFolder().then(() => this.openSettings()); }; brow.appendChild(ub); }
+    bk.appendChild(brow); body.appendChild(bk);
+    CL.listBackups(g.s.saveSlot || 1).then((list) => { const box = bk.querySelector('#bklist'); if (!box) return; const mine = list.filter((b) => b.name === g.s.name); box.innerHTML = mine.length ? mine.map((b) => `<div class="slotrow"><div class="nm">${esc(b.label)} <small>${new Date(b.when).toLocaleString()}</small></div><button class="btn" data-cmp="${esc(b.key)}">Compare with now</button><button class="btn" data-bk="${esc(b.key)}">Restore</button></div>`).join('') : '<small>No backups yet. The first one is made when you sleep.</small>'; box.querySelectorAll<HTMLButtonElement>('[data-cmp]').forEach((btn) => btn.onclick = () => { const b = mine.find((x) => x.key === btn.dataset.cmp)!; g.world.saveAll(); TECH2.openInspector(g, b.save, g.s, [b.label, 'Now']); }); box.querySelectorAll<HTMLButtonElement>('[data-bk]').forEach((btn) => btn.onclick = () => { const b = mine.find((x) => x.key === btn.dataset.bk)!; this.dialog('', `Restore ${b.label}?`, { choices: [{ label: 'Restore it', fn: () => { writeSlot(g.s.saveSlot || 1, { ...b.save, saveSlot: g.s.saveSlot || 1 }); location.reload(); } }, { label: 'Cancel' }] }); }); });
     if ((window as any).__installPrompt) { const ib = el('button', 'btn', '📲 Install Driftwood Hollow as an app') as HTMLButtonElement; ib.onclick = () => { (window as any).__installPrompt.prompt(); (window as any).__installPrompt = null; }; body.appendChild(ib); }
   }
 
@@ -517,31 +564,63 @@ export class UI {
   openCoop() {
     const g = this.g, c = g.coop;
     const body = this.openPanel('coop', '🤝 Co-op');
-    body.appendChild(el('div', 'note', 'Invite a friend to farm with you. You connect directly, browser to browser: send them an invite code (by message, email, anything) and they send back a reply code. Your farm, greenhouse, cellar and gold are shared, and each of you keeps your own backpack. You (the host) end the day by going to bed.'));
+    body.appendChild(el('div', 'note', `Invite up to ${CO.MAX_GUESTS} friends to farm with you. You connect directly, browser to browser: send each friend an invite code (by message, email, anything) and they send back a reply code. Your farm, greenhouse, cellar and gold are shared, and so are the villagers, friendships and stories. Each of you keeps your own backpack. You (the host) end the day by going to bed.`));
+    const showGuestForm = () => {
+      const st = el('div', 'note', c?.status || 'Not connected.'); st.id = 'coopstatus'; body.appendChild(st);
+      const inv = document.createElement('textarea'); inv.className = 'codebox'; inv.id = 'coopinvite'; inv.readOnly = true; inv.placeholder = 'Your invite code appears here'; inv.setAttribute('aria-label', 'Invite code');
+      const rep2 = document.createElement('textarea'); rep2.className = 'codebox'; rep2.id = 'coopreply'; rep2.placeholder = "Paste your friend's reply code here"; rep2.setAttribute('aria-label', 'Reply code');
+      rep2.onkeydown = (e) => e.stopPropagation();
+      const hb = el('button', 'btn', c?.open ? '1. Invite another friend' : '1. Create invite code') as HTMLButtonElement; hb.id = 'coophost';
+      hb.disabled = !!c?.open && CO.guestsConnected(g) >= CO.MAX_GUESTS;
+      hb.onclick = async () => {
+        hb.disabled = true; st.textContent = 'Preparing...';
+        try { const code = await CO.host(g);
+          g.coop!.onStatus = (s) => { st.textContent = s; if (/Connected/.test(s)) setTimeout(() => { if (this.panelKind === 'coop') this.openCoop(); }, 400); };
+          inv.value = code; inv.select(); navigator.clipboard?.writeText(code).catch(() => {}); st.textContent = g.coop!.status;
+          qrBox.innerHTML = '<small>Or scan this with a phone camera to open the game and join straight away:</small>';
+          try { qrBox.appendChild(TECH2.qrCanvas(TECH2.joinLink(code))); } catch { qrBox.innerHTML = '<small>(This code is too long for a QR code; send it as text.)</small>'; }
+        } catch { st.textContent = 'Your farm is full (4 farmers).'; }
+      };
+      const qrBox = el('div'); qrBox.id = 'coopqr';
+      const sc = el('button', 'btn', '📷 Scan their reply code') as HTMLButtonElement; sc.disabled = !TECH2.canScan(); sc.title = TECH2.canScan() ? '' : 'Camera scanning needs a browser with QR support (Chrome on Android, ChromeOS, macOS).';
+      sc.onclick = () => { void TECH2.scanQR((code) => { if (code) { rep2.value = code; cb.click(); } }, qrBox); };
+      const cb = el('button', 'btn', '2. Connect') as HTMLButtonElement; cb.id = 'coopconnect';
+      cb.onclick = () => { if (!rep2.value.trim()) { this.toast('Paste the reply code first.'); return; } CO.acceptReply(g, rep2.value).catch(() => this.toast("That reply code didn't work. Try again.")); };
+      body.append(hb, inv, qrBox, rep2, sc, cb);
+    };
+    const roomBox = () => {
+      const st = g.settings;
+      const box = el('div', 'note', '<b>Join by room name</b> <small>Optional. If you run the sync server (tools/sync-server.mjs), friends can join with four words instead of codes. Enter its address here (and on their Join screen).</small>');
+      const inp = document.createElement('input'); inp.className = 'promptin'; inp.style.width = '100%'; inp.placeholder = 'http://my-computer:8787'; inp.value = st.roomServer || ''; inp.setAttribute('aria-label', 'Room server'); inp.onkeydown = (e) => e.stopPropagation(); inp.onchange = () => { st.roomServer = inp.value.trim(); g.applySettings(); };
+      const out = el('div', '', ''); out.id = 'roomstatus';
+      const b = el('button', 'btn', '🏷️ Host with a room name') as HTMLButtonElement; b.id = 'roomhost';
+      b.onclick = async () => { b.disabled = true; const name = await TECH3.hostRoom(g, (s) => (out.textContent = s)); if (name) { out.innerHTML = `Room: <b style="font-size:20px">${esc(name)}</b><br><small>Your friend types these four words on their Join screen.</small>`; if (g.coop) g.coop.onStatus = (s) => { if (/Connected/.test(s)) setTimeout(() => { if (this.panelKind === 'coop') this.openCoop(); }, 400); }; } else b.disabled = false; };
+      box.append(inp, b, out); body.appendChild(box);
+    };
+    const relay = () => {
+      const st = g.settings;
+      const box = el('div', 'note', `<b>Relay (TURN) server</b> <small>Optional. Some strict networks (offices, schools, some mobile data) block direct connections. If you have a TURN server (your own coturn, or a hosted one), enter it here on every player's device and the connection is carried through it.</small>`);
+      const mk = (ph: string, key: 'turnUrl' | 'turnUser' | 'turnPass', type = 'text') => { const i = document.createElement('input'); i.className = 'promptin'; i.type = type; i.placeholder = ph; i.value = (st as any)[key] || ''; i.style.width = '100%'; i.setAttribute('aria-label', ph); i.onkeydown = (e) => e.stopPropagation(); i.onchange = () => { (st as any)[key] = i.value.trim(); g.applySettings(); }; box.appendChild(i); };
+      mk('turn:relay.example.com:3478 (comma-separate several)', 'turnUrl'); mk('Username', 'turnUser'); mk('Password', 'turnPass', 'password');
+      const only = el('button', 'btn', st.turnOnly ? 'Always use the relay: On' : 'Always use the relay: Off') as HTMLButtonElement;
+      only.onclick = () => { st.turnOnly = !st.turnOnly; g.applySettings(); only.textContent = st.turnOnly ? 'Always use the relay: On' : 'Always use the relay: Off'; };
+      box.appendChild(only); body.appendChild(box);
+    };
     if (c?.open) {
-      body.appendChild(el('div', 'note', `✅ Connected with <b>${esc(c.peers[0]?.name || 'your friend')}</b> (you are the ${c.role}).`));
+      body.appendChild(el('div', 'note', `✅ Connected with <b>${c.peers.map((p) => esc(p.name)).join(', ') || 'your friend'}</b> (you are the ${c.role}).`));
       const msg = document.createElement('input'); msg.className = 'promptin'; msg.placeholder = 'Say something...';
       msg.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && msg.value.trim()) { CO.say(g, msg.value.trim()); this.toast('💬 Sent.'); msg.value = ''; } };
       body.appendChild(msg);
       const lv = el('button', 'btn', 'End co-op session') as HTMLButtonElement; lv.onclick = () => { const guest = c.role === 'guest'; CO.close(g); this.closePanel(); if (guest) location.reload(); };
       body.appendChild(lv);
+      if (c.role === 'host') { showGuestForm(); roomBox(); }
+      relay();
       return;
     }
     if (CO.isGuest(g)) return;
-    const st = el('div', 'note', c?.status || 'Not connected.'); st.id = 'coopstatus'; body.appendChild(st);
-    const inv = document.createElement('textarea'); inv.className = 'codebox'; inv.id = 'coopinvite'; inv.readOnly = true; inv.placeholder = 'Your invite code appears here';
-    const rep2 = document.createElement('textarea'); rep2.className = 'codebox'; rep2.id = 'coopreply'; rep2.placeholder = "Paste your friend's reply code here";
-    rep2.onkeydown = (e) => e.stopPropagation();
-    const hb = el('button', 'btn', '1. Create invite code') as HTMLButtonElement; hb.id = 'coophost';
-    hb.onclick = async () => {
-      hb.disabled = true; st.textContent = 'Preparing...';
-      const code = await CO.host(g);
-      g.coop!.onStatus = (s) => { st.textContent = s; if (g.coop?.open) setTimeout(() => { if (this.panelKind === 'coop') this.openCoop(); }, 400); };
-      inv.value = code; inv.select(); navigator.clipboard?.writeText(code).catch(() => {}); st.textContent = g.coop!.status;
-    };
-    const cb = el('button', 'btn', '2. Connect') as HTMLButtonElement; cb.id = 'coopconnect';
-    cb.onclick = () => { if (!rep2.value.trim()) { this.toast('Paste the reply code first.'); return; } CO.acceptReply(g, rep2.value).catch(() => this.toast("That reply code didn't work. Try again.")); };
-    body.append(hb, inv, rep2, cb);
+    showGuestForm();
+    roomBox();
+    relay();
   }
 
 
@@ -575,7 +654,7 @@ export class UI {
       if (st) {
         const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id, ITEMS[st.id]?.tool ? s.tools[ITEMS[st.id].tool!] || 0 : 0); d.appendChild(img);
         if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
-        if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
+        if (st.q) d.appendChild(el('span', 'qstar', PR3.qualityMark(st.q))).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
         d.onmouseenter = () => { const it = ITEMS[st.id]; desc.innerHTML = `<b>${esc(this.g.itemLabel(st.id))}</b>${it.sell ? ` <span style="color:#9a6a10">(sells ${it.sell}g)</span>` : ''}${it.energy ? ` <span style="color:#3a8a3a">+${it.energy} energy</span>` : ''}<br>${esc(it.desc || '')}`; };
       }
       d.onclick = () => {
@@ -629,7 +708,7 @@ export class UI {
         if (!st) return; const it = ITEMS[st.id]; if (!it || !it.sell || it.cat === 'tool') return;
         any = true;
         const row = el('div', 'shoprow');
-        row.innerHTML = `<img class="icon" src="${itemIconURL(st.id)}"><div class="nm">${st.q ? `<span style="color:${QUALITY_COL[st.q]}">★</span> ${QUALITY_NAME[st.q]} ` : ''}${esc(it.name)} ×${st.n}<small>${esc(it.cat)}</small></div><div class="pr">${this.g.sellPrice(st.id, st.q)}g ea</div>`;
+        row.innerHTML = `<img class="icon" src="${itemIconURL(st.id)}"><div class="nm">${st.q ? `<span style="color:${QUALITY_COL[st.q]}">${PR3.qualityMark(st.q)}</span> ${QUALITY_NAME[st.q]} ` : ''}${esc(it.name)} ×${st.n}<small>${esc(it.cat)}</small></div><div class="pr">${this.g.sellPrice(st.id, st.q)}g ea</div>`;
         const b1 = el('button', 'btn', 'Sell 1') as HTMLButtonElement; b1.onclick = () => { this.g.sellSlot(i, 1); this.openShop(id); };
         const b2 = el('button', 'btn', 'Sell all') as HTMLButtonElement; b2.onclick = () => { this.g.sellSlot(i, st.n); this.openShop(id); };
         row.append(b1, b2); body.appendChild(row);
@@ -675,6 +754,8 @@ export class UI {
       case 'unique': {
         if (e.id === 'boat') return { name: 'Sailboat', desc: s.boat ? 'Yours! It\'s moored at the end of the dock.' : 'Sail to the outer isles from the beach dock. New islands every day!', price: e.price, icon: 'driftwood', disabled: s.boat || s.gold < e.price };
         if (e.id === 'divegear') return { name: 'Diving Gear', desc: s.diveGear ? 'You own it. Look for bubbles in the water.' : 'Dive at bubbling spots to explore the seabed.', price: e.price, icon: 'pearl', disabled: s.diveGear || s.gold < e.price };
+        if (e.id === 'sub') return s.flags.kingdomCrown ? { name: 'Submarine', desc: s.flags.sub ? 'Yours! It waits at the trench gate in the underwater kingdom.' : 'Explore the deep trench below the underwater kingdom: deep-sea fish, vents and pressure.', price: e.price, icon: 'anchor', disabled: !!s.flags.sub || s.gold < e.price, btn: s.flags.sub ? 'Owned' : 'Buy' } : null;
+        if (e.id === 'sanctuary') return { name: 'Build: Monster Sanctuary', desc: s.flags.sanctuary ? 'Built! It is on Mount Hollow.' : 'A fenced sanctuary on Mount Hollow. Monsters you calm move in (up to 3 of each kind) and help on your farm every morning.', price: e.price, icon: 'wood', disabled: !!s.flags.sanctuary || s.gold < e.price, btn: s.flags.sanctuary ? 'Built' : 'Build' };
         if (e.id === 'backpack') return { name: 'Big Backpack', desc: 'Upgrade to 36 inventory slots.', price: e.price, icon: 'fiber', disabled: s.gold < e.price };
         if (e.id === 'farmhand') return s.flags.farmhand
           ? { name: 'Gus the Farmhand (hired)', desc: 'Gus waters your crops and pulls weeds every morning. You pay him 300g each Monday. Interact again to let him go.', price: 0, icon: 'can', btn: 'Let go' }
@@ -707,7 +788,7 @@ export class UI {
         if (st) {
           const img = document.createElement('img'); img.className = 'icon'; img.src = itemIconURL(st.id); d.appendChild(img);
           if (st.n > 1) d.appendChild(el('span', 'n', String(st.n)));
-          if (st.q) d.appendChild(el('span', 'qstar', '★')).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
+          if (st.q) d.appendChild(el('span', 'qstar', PR3.qualityMark(st.q))).setAttribute('style', `color:${QUALITY_COL[st.q]}`);
           d.title = `${st.q ? QUALITY_NAME[st.q] + ' ' : ''}${ITEMS[st.id]?.name}`;
         }
         d.onclick = () => onClick(i); grid.appendChild(d);
@@ -775,7 +856,7 @@ export class UI {
       row.innerHTML = `<img src="${r.met ? portraitURL(n.look, n.id) : ''}" style="${r.met ? '' : 'filter:brightness(0)'}">
         <div style="flex:1"><b>${r.met ? esc(n.name) : '???'}</b>${r.married ? '<span class="tag">Spouse 💍</span>' : r.dating ? '<span class="tag">Dating ♥</span>' : n.romance ? '<span class="tag" style="background:#e0d0ff">Single</span>' : ''}
         <div><small>${esc(n.title)}</small>${r.met && familyOf(n.id).length ? ` <small style="color:#7a4a8a">· 👪 ${esc(familyOf(n.id).join(' · '))}</small>` : ''}</div>
-        <div class="heart">${'♥'.repeat(hh)}<span class="heart off">${'♥'.repeat(10 - hh)}</span></div>
+        <div class="heart">${'♥'.repeat(hh)}<span class="heart off" aria-hidden="true">${'♡'.repeat(10 - hh)}</span><span class="sr">${hh} of 10 hearts</span></div>
         <small>${r.talked ? '💬 Talked today' : '💬 Not talked today'} · 🎁 ${r.gifts}/2 gifts this week${known.length ? ` · Known likes: ${known.map(itemName).join(', ')}` : ''}</small></div>`;
       body.appendChild(row);
     }
@@ -834,8 +915,14 @@ export class UI {
   }
 
   openHelp() {
-    const body = this.openPanel('help', 'How to Play');
+    const body = this.openPanel('help', t('How to play (H)').replace(/ \(H\)$/, ''));
+    const lang = getLang();
+    const help = lang === 'es' || lang === 'fr' ? HELP[lang] : lang === 'de' || lang === 'ja' ? HELP2[lang] : null;
+    if (help) { body.innerHTML = help.map((h) => `<div class="note">${h}</div>`).join(''); return; }
     body.innerHTML = `
+      <div class="note"><b>New on the farm</b><br>Cold frames and shade cloth protect crops from frost snaps and heatwaves. Leave a ripe crop for three nights and it goes to seed (sometimes an heirloom). Dig irrigation ditches with the Channel Spade. Tap trees for syrup, and grow mushrooms in a Mushroom Cave off the cellar. Pair animals that adore you for babies with traits, and enter the County Fair (Summer 20). Your farm's reputation (Menu) brings tourists and better prices.</div>
+      <div class="note"><b>Newest of all</b><br>Bees pollinate crops near their hives. A weather station forecasts three days ahead. Share heirloom seeds as codes (Menu). Grow leafy crops in tanks in the Mushroom Cave, feed a worm bin, and put up tour signposts for guests. Propose laws at the council podium, finish Briar's cooperative, throw birthday parties, help with homework, write to a pen pal and open trade with the merfolk. Take a submarine into the trench, surf the lava on Cinder Isle, fly kites and fish off clouds, shop at the new-moon night market, and give calmed monsters a sanctuary. A jukebox, a radio and a scrapbook (Menu) round things off.</div>
+      <div class="note"><b>New in town and beyond</b><br>Your choices change villagers' lives (Menu → Town life). Briar, the rival farmer across the river, competes at fairs. Help Clem with the lunch rush (11am–2pm), read the Hollow Herald every Monday, fund a guest house, and let grown-up children take over parts of the farm. Ride your serpent to the underwater kingdom, fly a balloon to the sky islands, guide boats home from the lighthouse at night, dig fossils on the mountain, calm monsters (Menu → Monster codex) and draw constellations through a telescope. Rewatch heart events at the cinema.</div>
       <div class="note"><b>Controls</b><br>
       WASD / Arrows — move · Shift — walk slowly<br>
       Space / Left-click — use the held tool or item (on the highlighted tile)<br>
@@ -878,6 +965,17 @@ export class UI {
         { label: t('Creature journal'), fn: () => AD2.openCreatureJournal(this.g) },
         { label: t('Achievements'), fn: () => ACHV.openAchievements(this.g) },
         { label: t('Relationships (R)'), fn: () => this.openRelationships() },
+        { label: '⭐ ' + t('Farm reputation'), fn: () => F4.openRep(this.g) },
+        { label: '🏘️ ' + t('Town life'), fn: () => TW3.openTownLife(this.g) },
+        { label: '📰 ' + t('Newspaper'), fn: () => TW3.openHerald(this.g) },
+        { label: '📖 ' + t('Monster codex'), fn: () => AD3.openCodex(this.g) },
+        { label: '🏨 ' + t('Guest house reviews'), fn: () => TW3.openReviews(this.g) },
+        { label: '📔 ' + t('Scrapbook'), fn: () => void PR3.openScrapbook(this.g) },
+        { label: '🌱 ' + t('Heirloom seed exchange'), fn: () => F5.openExchange(this.g) },
+        { label: '🏛️ ' + t('Town council'), fn: () => TW4.openCouncil(this.g) },
+        { label: '🧭 ' + t('Expedition log'), fn: () => AD5.openExpedition(this.g) },
+        { label: '📖 ' + t("Dunmore's diary"), fn: () => TW5.openDiary(this.g) },
+        { label: '🎞️ ' + t('Co-op replays'), fn: () => void TECH3.openReplays(this.g) },
         { label: t('Photo mode (P)'), fn: () => PR.togglePhoto(this.g) },
         { label: t('Co-op (play with a friend)'), fn: () => this.openCoop() },
         { label: t('How to play (H)'), fn: () => this.openHelp() },
@@ -942,7 +1040,7 @@ export class UI {
           ${hasSave() ? `<button class="btn big" id="cont">${t('▶ Continue')}</button><button class="btn big" id="load">${t('📂 Load game')}</button>` : ''}
           <button class="btn big" id="newg">${t('🚂 New Game')}</button>
           <div style="display:flex;gap:6px"><button class="btn" id="join" style="flex:1;text-align:center">${t("🤝 Join a friend's farm")}</button><button class="btn" id="cloudload" style="flex:1;text-align:center">${t('☁️ Load from cloud')}</button></div>
-          <div style="display:flex;gap:6px"><button class="btn" id="mods" style="flex:1;text-align:center">${t('🧩 Mods')}${AC.installedMods().length ? ` (${AC.installedMods().length})` : ''}</button><select class="btn" id="tlang" style="flex:1">${LANGS.map(([k, n]) => `<option value="${k}"${getLang() === k ? ' selected' : ''}>🌐 ${n}</option>`).join('')}</select></div>
+          <div style="display:flex;gap:6px"><button class="btn" id="mods" style="flex:1;text-align:center">${t('🧩 Mods')}${AC.installedMods().length ? ` (${AC.installedMods().length})` : ''}</button><select class="btn" id="tlang" aria-label="Language" style="flex:1">${LANGS.map(([k, n]) => `<option value="${k}"${getLang() === k ? ' selected' : ''}>🌐 ${n}</option>`).join('')}</select></div>
           <small style="opacity:.7;text-align:center">${t('Best with sound on 🔊 · click anywhere to start the music')}</small>
         </div>
         <div id="season-label"></div>
@@ -995,7 +1093,7 @@ export class UI {
         <h3>Installed</h3>
         ${list.length ? list.map((m: any, i: number) => `<div class="slotrow"><div class="nm"><b>${esc(m.name || 'Untitled mod')}</b><br><small>${[m.crops?.length && `${m.crops.length} crops`, m.items?.length && `${m.items.length} items`, m.fish?.length && `${m.fish.length} fish`, m.villagers?.length && `${m.villagers.length} villagers`].filter(Boolean).join(' · ') || 'dialogue'}</small></div><button class="btn" data-del="${i}">Remove</button></div>`).join('') : '<p><i>No mods installed.</i></p>'}
         ${this.g.modLog.length ? `<small>${this.g.modLog.map(esc).join('<br>')}</small>` : ''}
-        <div style="display:flex;gap:8px;margin-top:8px"><label class="btn">➕ Install mod file<input type="file" id="modfile" accept=".json" hidden></label><button class="btn" id="reload">🔄 Reload to apply</button></div>
+        <div style="display:flex;gap:8px;margin-top:8px"><label class="btn">➕ Install mod file<input type="file" id="modfile" accept=".json" hidden></label><button class="btn" id="modedit">✏️ Make a mod</button><button class="btn" id="reload">🔄 Reload to apply</button></div>
         <h3>Browse mods</h3>
         <div id="modcat">${AC.bundledMods().map(({ file, mod }) => `<div class="slotrow"><div class="nm"><b>${esc(mod.name || file)}</b><br><small>${esc(mod.description || '')}</small></div><button class="btn" data-inst="${esc(file)}">${list.some((m: any) => m.name === mod.name) ? 'Installed ✓' : 'Install'}</button></div>`).join('')}</div>
         <div class="note"><b>Community catalogue</b> <small>Any web address that lists mods as { "mods": [{ "name", "description", "url" }] }.</small><br>
@@ -1003,6 +1101,8 @@ export class UI {
         <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
       (t2.querySelector('#back') as HTMLElement).onclick = menu;
       (t2.querySelector('#reload') as HTMLElement).onclick = () => location.reload();
+      (t2.querySelector('#modedit') as HTMLElement).onclick = () => TECH.modEditor(t2, mods);
+      TECH3.enhanceGallery(t2.querySelector('#modcat'), AC.bundledMods());
       t2.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.onclick = () => { const l2 = AC.installedMods(); l2.splice(+b.dataset.del!, 1); AC.saveMods(l2); mods(); });
       t2.querySelectorAll<HTMLButtonElement>('[data-inst]').forEach((b) => b.onclick = () => { const m = AC.bundledMods().find((x) => x.file === b.dataset.inst); if (m) { AC.installMod(m.mod); this.toast(`Installed "${m.mod.name}". Reload to apply.`); mods(); } });
       const ci = t2.querySelector('#caturl') as HTMLInputElement; ci.onkeydown = (e) => e.stopPropagation();
@@ -1027,21 +1127,36 @@ export class UI {
         <div class="cr-fields"><div><label>Your name</label><input id="jname" maxlength="14" placeholder="Friend"></div></div>
         <div id="jcreator"></div>
         <textarea id="jinvite" class="codebox" placeholder="Paste the invite code here"></textarea>
+        <details><summary><small>Strict network? Relay (TURN) server, optional</small></summary><input id="jturn" class="promptin" style="width:100%" placeholder="turn:relay.example.com:3478" value="${esc(this.g.settings.turnUrl || '')}"><input id="jtuser" class="promptin" placeholder="Username" value="${esc(this.g.settings.turnUser || '')}"><input id="jtpass" class="promptin" type="password" placeholder="Password" value="${esc(this.g.settings.turnPass || '')}"></details>
         <button class="btn" id="jgo">Create reply code</button>
+        <details><summary><small>Joining by room name? (four words from your friend)</small></summary><input id="jroom" class="promptin" style="width:100%" placeholder="e.g. goose-turnip-kettle-moss"><input id="jroomsrv" class="promptin" style="width:100%" placeholder="Room server, e.g. http://their-computer:8787" value="${esc(this.g.settings.roomServer || '')}"><button class="btn" id="jroomgo">Join the room</button></details>
+        <label><input type="checkbox" id="jspec"> 👀 Just watch (spectator: follow the host's camera and chat, without farming)</label>
         <textarea id="jreply" class="codebox" readonly placeholder="Your reply code appears here"></textarea>
+        <div id="jqr"></div>
         <div id="jstatus" class="note">Not connected.</div>
         <div class="cr-actions"><button class="btn" id="back">◀ Back</button></div></div>`;
       const cr = mountCreator(t2.querySelector('#jcreator') as HTMLElement, look);
       (t2.querySelector('#back') as HTMLElement).onclick = () => { CO.close(this.g); menu(); };
-      for (const id of ['#jname', '#jinvite']) (t2.querySelector(id) as HTMLElement).onkeydown = (e) => e.stopPropagation();
+      for (const id of ['#jname', '#jinvite', '#jturn', '#jtuser', '#jtpass', '#jroom', '#jroomsrv']) (t2.querySelector(id) as HTMLElement).onkeydown = (e) => e.stopPropagation();
+      (t2.querySelector('#jroomgo') as HTMLElement).onclick = async () => {
+        const st = t2.querySelector('#jstatus') as HTMLElement, v = (id: string) => (t2.querySelector(id) as HTMLInputElement).value.trim();
+        CO.setGuestIdentity(v('#jname') || 'Friend', cr.get()); this.g.settings.roomServer = v('#jroomsrv'); this.g.applySettings();
+        st.textContent = 'Looking for the room...';
+        const ok = await TECH3.joinRoom(this.g, v('#jroomsrv'), v('#jroom'), (t2.querySelector('#jspec') as HTMLInputElement).checked).catch(() => false);
+        st.textContent = ok ? 'Found it! Joining...' : "Couldn't find that room. Check the words and the server address.";
+        if (ok && this.g.coop) this.g.coop.onStatus = (s) => (st.textContent = s);
+      };
       (t2.querySelector('#jgo') as HTMLElement).onclick = async () => {
         const inv = (t2.querySelector('#jinvite') as HTMLTextAreaElement).value.trim(); if (!inv) return this.toast('Paste the invite code first.');
         CO.setGuestIdentity((t2.querySelector('#jname') as HTMLInputElement).value.trim() || 'Friend', cr.get());
+        const tv = (id: string) => (t2.querySelector(id) as HTMLInputElement).value.trim();
+        Object.assign(this.g.settings, { turnUrl: tv('#jturn'), turnUser: tv('#jtuser'), turnPass: tv('#jtpass') }); this.g.applySettings();
         const st = t2.querySelector('#jstatus') as HTMLElement;
         try {
-          const code = await CO.join(this.g, inv);
+          const code = await CO.join(this.g, inv, (t2.querySelector('#jspec') as HTMLInputElement).checked);
           this.g.coop!.onStatus = (s) => (st.textContent = s);
           const out = t2.querySelector('#jreply') as HTMLTextAreaElement; out.value = code; out.select(); navigator.clipboard?.writeText(code).catch(() => {});
+          const jq = t2.querySelector('#jqr') as HTMLElement; jq.innerHTML = '<small>The host can scan this reply with their camera:</small>'; try { jq.appendChild(TECH2.qrCanvas(code, 3)); } catch { jq.innerHTML = ''; }
           st.textContent = this.g.coop!.status;
         } catch { st.textContent = "That invite code didn't work. Ask your friend for a fresh one."; }
       };
