@@ -388,6 +388,8 @@ const gallery = await run(async () => {
 });
 check('the mod gallery: previews drawn by the game and star ratings (best-rated first)', gallery.rows >= 1 && gallery.prev === gallery.rows && gallery.rated, gallery);
 await shot('mod-gallery');
+const arrive = await run(async () => { const { NPCS } = await import('/src/data/npcs.ts'); return NPCS.filter((n) => (n.schedule || []).some((e) => e.at === 'station:arrive')).map((n) => n.id); });
+check('nobody stands where you step off the train (the station arrival spot is kept clear)', arrive.length === 0, arrive);
 const ci = fs.readFileSync(new URL('../.github/workflows/tests.yml', import.meta.url), 'utf8');
 check('CI runs the save-migration, accessibility, performance and batch-six tests', /migrate-test/.test(ci) && /a11y/.test(ci) && /perf\.mjs/.test(ci) && /smoke-six/.test(ci), '');
 

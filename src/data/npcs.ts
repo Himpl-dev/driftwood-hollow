@@ -281,7 +281,7 @@ NPCS.push(
   {
     id: 'tomas', name: 'Tomas', title: "Postman (Wren's dad)", romance: false,
     look: { skin: '#d49a6a', hair: '#3a2418', style: 'short', shirt: '#3a5a9a', pants: '#2a2a3a', beard: '#3a2418', hat: 'cap', eyes: '#2a3a5a' },
-    schedule: [{ t: h(6), at: 'home_wren:in3' }, { t: h(8), at: 'farm:porch' }, { t: h(9, 30), at: 'station:arrive' }, { t: h(11), at: 'town:square_s' }, { t: h(14), at: 'beach:dock' }, { t: h(17), at: 'home_wren:in3' }],
+    schedule: [{ t: h(6), at: 'home_wren:in3' }, { t: h(8), at: 'farm:porch' }, { t: h(9, 30), at: 'station:post' }, { t: h(11), at: 'town:square_s' }, { t: h(14), at: 'beach:dock' }, { t: h(17), at: 'home_wren:in3' }],
     loves: ['coffee', 'pancakes', 'fish_stew', 'hazelnut'], likes: ['bread', 'egg', 'sardine', 'mushroom'], hates: ['sock', 'eggplant'],
     intro: "Morning! Tomas Finch, your friendly postman. Hazel's husband, Wren's dad, and official deliverer of the Mayor's very long letters. Mind the dog. You don't have a dog. Mind it anyway.",
     lines: [

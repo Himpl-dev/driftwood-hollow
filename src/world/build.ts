@@ -80,6 +80,7 @@ export function buildStation(): GameMap {
   scatter(m, r, 30, 1, 9, 34, 20, (x, y) => tree(m, x, y, r.pick(['oak', 'maple', 'pine'])), (x, y) => m.free(x, y) && GRASSY.has(m.get(x, y)) && Math.abs(x - 17) > 3);
   m.edge(16, 21, 18, 21, 'town', 39, 1, 0);
   m.spot('arrive', 17, 5); m.spot('cart', 9, 7);
+  m.spot('post', 12, 6); // Tomas meets the morning train here, clear of where passengers step off
   m.meta.forage = { area: [1, 9, 34, 20], n: 3, items: [['dandelion', 'wild_garlic'], ['sweetberry'], ['blackberry', 'hazelnut'], ['holly']] };
   return m;
 }
